@@ -8,5 +8,5 @@ As results come in, each change goes here with a one-line reason and the test th
 |---|---|---|
 | `FpsCounter` | 1 | See game fps vs. output refresh while testing |
 | `LatencyCounter` | 1 | FrameWarp's own estimate of latency added or removed |
-| `RecordDiagnostics` | 1 | Logs and frame captures for depth and HUD work; turn off for clean performance runs |
+| `RecordDiagnostics` | 1 | Logs and frame captures for depth and HUD work. Set it to 0 for every performance run (see docs/PERFORMANCE.md): it turns on timing and logging |
 | `ForceBorderless` | 0 | CS2 has a fullscreen windowed mode |
