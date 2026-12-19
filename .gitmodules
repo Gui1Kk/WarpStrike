@@ -1,0 +1,3 @@
+[submodule "upstream/FrameWarp"]
+	path = upstream/FrameWarp
+	url = https://github.com/xPoiler/Reshade-Asynchronous-Reprojection
