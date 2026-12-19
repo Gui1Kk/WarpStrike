@@ -2,7 +2,11 @@
 
 Changes WarpStrike makes to FrameWarp for CS2. They apply to the commit pinned in `upstream/FrameWarp` (2.5.0, `15f6e56`), in the order of `series`.
 
-There are none yet. The baseline test runs stock FrameWarp; patches come only for problems that test shows.
+| Patch | What it does | Status |
+|---|---|---|
+| `0001-CS2-no-per-frame-or-per-draw-work-while-XPAR-is-off.patch` | While the XPAR checkbox is off: no back buffer or HUD copies at the present, no per-draw HUD tracking (no lock, no lookup), no HUD learning, no per-command-list bookkeeping. Also removes a heap allocation per render pass. See [docs/PERFORMANCE.md](../docs/PERFORMANCE.md). | Applies to `15f6e56`; syntax-checked with Clang; not yet built with MSVC or run |
+
+The baseline test runs the stock FrameWarp release (install path A). These patches only take effect in a build from this repository (path B).
 
 ## Making a patch
 

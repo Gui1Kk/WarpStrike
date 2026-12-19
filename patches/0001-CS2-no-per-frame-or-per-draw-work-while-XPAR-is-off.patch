@@ -1,0 +1,202 @@
+From 8ddea99136fc0b802e8c6f0c000a721bfff39590 Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 19:16:18 +0000
+Subject: [PATCH] CS2: no per-frame or per-draw work while XPAR is off
+
+While the XPAR checkbox is off, FrameWarp 2.5.0 still copied the back
+buffer and the HUD layers into its shared textures at every Direct3D 11
+present, kept learning the HUD, and its ui_layer hooks took a global mutex
+and did hash lookups on every draw, pipeline bind, render target bind,
+clear, copy and barrier the game made. None of that can be used while
+XPAR is off.
+
+- ui_layer: an atomic switch (set_on) checked first in every per-draw
+  hook. Back on, what was tracked is forgotten, as Relearn does, plus
+  each context's bound targets and pipelines.
+- addon: the switch follows Settings::enabled at every present of the
+  game's swap chain; Direct3D 11 presents copy nothing while it is off and
+  count as presents without a frame, so the presenter shows nothing stale
+  when XPAR comes back; HUD learning is paused; the per-command-list
+  bookkeeping stops.
+- ui_layer: a render pass with several targets no longer allocates a
+  std::vector (a heap allocation per pass); a fixed array of 8 instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/addon/addon.cpp    | 20 ++++++++++++++++++--
+ src/addon/ui_layer.cpp | 33 +++++++++++++++++++++++++--------
+ src/addon/ui_layer.hpp |  4 ++++
+ 3 files changed, 47 insertions(+), 10 deletions(-)
+
+diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
+index 3392cda..54a060a 100644
+--- a/src/addon/addon.cpp
++++ b/src/addon/addon.cpp
+@@ -844,8 +844,10 @@ bool on_tag_copy(command_list* cmd, resource, resource) {
+     if (fw::tl_tagging && cmd) fw::tl_tag_list = cmd->get_native();
+     return false;
+ }
++// (WarpStrike: XPAR's switch as of the last present of the game's swap chain - while off, nothing is done per command list or per frame)
++std::atomic<bool> g_xpar_on{true};
+ void on_execute_command_list(command_queue*, command_list* cmd) {
+-    if (g_producer && cmd) g_producer->on_execute(cmd->get_native());
++    if (g_producer && cmd && g_xpar_on.load(std::memory_order_relaxed)) g_producer->on_execute(cmd->get_native());
+ }
+ // (development prototype, dev/PLAN_queue_load_prototype.md - [FrameWarp] QueueLoadMs=2.0, Direct3D 12 games: a dummy compute load
+ // on the game's own present queue at each present, calibrated by GPU time stamps to that many ms, toggled live with Ctrl+Shift+L.
+@@ -1022,6 +1024,11 @@ void on_present(command_queue* queue, swapchain* chain, const rect*, const rect*
+         // (diagnostics: the draws of one game frame, on Ctrl+Shift+D - see ui_probe.hpp)
+         fw::ui_probe::on_present(chain, g_producer->shared()->settings.record_diagnostics != 0);
+         fw::g_diag = g_producer->shared()->settings.record_diagnostics != 0;  // (the add-on's log lines - see diag.hpp)
++        {   // (WarpStrike: XPAR off - the per-draw tracking and the per-command-list bookkeeping stop; see ui_layer::set_on)
++            const bool on = g_producer->shared()->settings.enabled != 0;
++            g_xpar_on.store(on, std::memory_order_relaxed);
++            fw::ui_layer::set_on(on);
++        }
+         fw::ui_layer::on_present(chain);
+         {
+             const auto& sh = *g_producer->shared();
+@@ -1040,7 +1047,9 @@ void on_present(command_queue* queue, swapchain* chain, const rect*, const rect*
+                     fw::diag_log(reshade::log::level::info, "XPAR: Relearn - how the game draws its HUD forgotten, found again as on a fresh start");
+                 }
+             }
+-            fw::hud_learn::on_present(chain, fw::hud_learn_on(sh.settings), g_producer->game_gives_hud() || g_producer->generation_active() || sh.overlay_open != 0,
++            // (WarpStrike: paused while XPAR is off too - nothing it learns could be used then)
++            fw::hud_learn::on_present(chain, fw::hud_learn_on(sh.settings),
++                                      g_producer->game_gives_hud() || g_producer->generation_active() || sh.overlay_open != 0 || !sh.settings.enabled,
+                                       sh.presenter.hud_learn_pick,
+                                       sh.presenter.hud_learn_fail, sh.settings.hud_relearn + sh.presenter.bench_relearn,
+                                       sh.presents_without_frame < 3);  // (3: as the presenter's "has frames")
+@@ -1106,6 +1115,13 @@ void on_reshade_present(effect_runtime* runtime) {
+     if (queue->get_device()->get_api() == device_api::d3d11) {
+         // The immediate context: the copy, then the fence signal after it (the presenter waits for that).
+         if (!g_producer->d3d11()) return;
++        // (WarpStrike: XPAR off - no copy of the back buffer, the HUD layers or the probes at all; the frame is not handed over, and
++        // the presenter, which hides itself while off, sees no frame: counted as a present without one, so that it shows nothing
++        // stale when XPAR is turned back on)
++        if (!g_producer->shared()->settings.enabled) {
++            InterlockedIncrement(&g_producer->shared()->presents_without_frame);
++            return;
++        }
+         auto* context = reinterpret_cast<ID3D11DeviceContext*>(queue->get_native());
+         const auto token = g_producer->begin_present_d3d11(reinterpret_cast<ID3D11Resource*>(runtime->get_current_back_buffer().handle), context);
+         g_producer->finish_present_d3d11(context, token);
+diff --git a/src/addon/ui_layer.cpp b/src/addon/ui_layer.cpp
+index 3e958c0..3a2344b 100644
+--- a/src/addon/ui_layer.cpp
++++ b/src/addon/ui_layer.cpp
+@@ -35,6 +35,8 @@ bool g_triggered = false;              // a frame's end was seen since the last
+ // pipeline (render target 0: 0 overwrite, 1 alpha blend, 2 other); the pictures overwritten since their last HUD copy.
+ struct Bound { std::uint64_t res = 0; bool depth = false; };
+ std::unordered_map<std::uint64_t, Bound> g_rt;
++std::atomic<bool> g_on{true};  // (WarpStrike: see set_on)
++inline bool tracking() { return g_on.load(std::memory_order_relaxed); }
+ std::unordered_map<std::uint64_t, std::uint8_t> g_blend, g_bound_blend;
+ // Fourth pattern on Direct3D 11 (development key D3D11BackBufferHud - dev/PLAN_d3d11_fourth_pattern.md): the pixel shader bound on
+ // each context, each back buffer's steps this frame, and whether the third pattern confirmed a copy of its own this frame
+@@ -179,13 +181,13 @@ void cleared_to_transparent(device* dev, resource_view rtv, bool inverted = fals
+     else { g_inverted.erase(r.handle); g_inverted_seen.erase(r.handle); g_inverted_draws.erase(r.handle); }
+ }
+ bool on_clear(command_list* cmd, resource_view rtv, const float color[4], uint32_t, const rect*) {
+-    if (!cmd || !rtv.handle || !color || color[0] != 0 || color[1] != 0 || color[2] != 0 || (color[3] != 0 && color[3] != 1)) return false;
++    if (!tracking() || !cmd || !rtv.handle || !color || color[0] != 0 || color[1] != 0 || color[2] != 0 || (color[3] != 0 && color[3] != 1)) return false;
+     device* dev = cmd->get_device();
+     if (layer_api(dev) || (dev && dev->get_api() == device_api::d3d11)) cleared_to_transparent(dev, rtv, color[3] == 1);
+     return false;
+ }
+ void on_barrier(command_list* cmd, uint32_t count, const resource* resources, const resource_usage*, const resource_usage* new_states) {
+-    if (!cmd || !count) return;
++    if (!tracking() || !cmd || !count) return;
+     // A back buffer made writable by compute shaders: the frame's end, written by a compute pass (DOOM Eternal composes
+     // its picture and HUD layer into the back buffer that way: no draw onto it, no copy).
+     device* dev = cmd->get_device();
+@@ -327,7 +329,7 @@ bool pick(device* dev, command_list* cmd, const char* at, std::uint64_t& layer,
+ // Copies onto the back buffer: their source is a final picture (second pattern) - or, from a texture not drawn into as
+ // a render target, the end of a first-pattern frame; copies into a final picture give it its frame's picture.
+ void copied(command_list* cmd, resource src, resource dst) {
+-    if (!cmd || !src.handle || !dst.handle) return;
++    if (!tracking() || !cmd || !src.handle || !dst.handle) return;
+     device* dev = cmd->get_device();
+     if (!dev || dev->get_api() != device_api::d3d12) return;
+     bool end = false;
+@@ -487,6 +489,7 @@ void end_of_frame(device* dev, command_list* cmd, const char* at) {
+ }
+ void on_bind(command_list* cmd, uint32_t n, const resource_view* rtvs, resource_view dsv) {
+     if (cmd && tl_pass_list == cmd->get_native()) tl_pass_list = 0;
++    if (!tracking()) return;
+     target_set(cmd, n, rtvs);
+     if (n && rtvs) target(cmd, rtvs[0], dsv.handle != 0);
+ }
+@@ -497,14 +500,20 @@ void on_destroy_resource(device*, resource r) {
+ }
+ bool on_end_pass(command_list* cmd) { if (cmd && tl_pass_list == cmd->get_native()) tl_pass_list = 0; return false; }
+ bool on_begin_pass(command_list* cmd, uint32_t n, const render_pass_render_target_desc* rts, const render_pass_depth_stencil_desc* ds, render_pass_flags) {
++    if (!tracking()) {
++        if (cmd) tl_pass_list = cmd->get_native();
++        return false;
++    }
+     if (n && rts && rts[0].load_op == render_pass_load_op::clear && rts[0].view.handle && rts[0].clear_color[0] == 0 &&
+         rts[0].clear_color[1] == 0 && rts[0].clear_color[2] == 0 && (rts[0].clear_color[3] == 0 || rts[0].clear_color[3] == 1) && cmd &&
+         layer_api(cmd->get_device()))
+         cleared_to_transparent(cmd->get_device(), rts[0].view, rts[0].clear_color[3] == 1);
+     if (n > 1 && rts) {
+-        std::vector<resource_view> views(n);
+-        for (uint32_t i = 0; i < n; ++i) views[i] = rts[i].view;
+-        target_set(cmd, n, views.data());
++        // (WarpStrike: on the stack - a render pass has at most 8 render targets; was a std::vector, a heap allocation per pass)
++        resource_view views[8] = {};
++        const uint32_t count = std::min<uint32_t>(n, 8);
++        for (uint32_t i = 0; i < count; ++i) views[i] = rts[i].view;
++        target_set(cmd, count, views);
+     }
+     if (n && rts) target(cmd, rts[0].view, ds && ds->view.handle);
+     if (cmd) tl_pass_list = cmd->get_native();
+@@ -535,6 +544,7 @@ void on_destroy_pipeline(device* dev, pipeline p) {
+     g_blend.erase(p.handle);
+ }
+ void on_bind_pipeline(command_list* cmd, pipeline_stage stages, pipeline p) {
++    if (!tracking()) return;
+     if (g_api == device_api::d3d12 && cmd && (static_cast<uint32_t>(stages) & static_cast<uint32_t>(pipeline_stage::output_merger))) {
+         tl_pipe_list = cmd->get_native();  // (looked up only at a draw into a back buffer)
+         tl_pipeline = p.handle;
+@@ -784,8 +794,8 @@ void drawn(command_list* cmd) {
+     if (given_up) g_take_before(given_up, 3, cmd->get_native());
+     g_take_before(picture, kind, cmd->get_native());
+ }
+-bool on_draw(command_list* cmd, uint32_t, uint32_t, uint32_t, uint32_t) { drawn(cmd); return false; }
+-bool on_draw_indexed(command_list* cmd, uint32_t, uint32_t, uint32_t, int32_t, uint32_t) { drawn(cmd); return false; }
++bool on_draw(command_list* cmd, uint32_t, uint32_t, uint32_t, uint32_t) { if (tracking()) drawn(cmd); return false; }
++bool on_draw_indexed(command_list* cmd, uint32_t, uint32_t, uint32_t, int32_t, uint32_t) { if (tracking()) drawn(cmd); return false; }
+ void on_reset(command_list* cmd) {
+     if (!cmd) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+@@ -830,6 +840,13 @@ void forget() {
+     g_logged = 0; g_logged_finals = 0; g_logged_before = 0;
+ }
+ 
++void set_on(bool on) {
++    if (g_on.exchange(on, std::memory_order_relaxed) == on || !on) return;
++    forget();  // (back on: what was seen before the pause is not this frame's)
++    std::lock_guard<std::mutex> lock(g_mutex);
++    g_rt.clear(); g_bound_ps.clear(); g_bound_blend.clear();
++}
++
+ void shutdown() {
+     reshade::unregister_event<reshade::addon_event::reset_command_list>(on_reset);
+     reshade::unregister_event<reshade::addon_event::destroy_resource>(on_destroy_resource);
+diff --git a/src/addon/ui_layer.hpp b/src/addon/ui_layer.hpp
+index fe083f8..dffac77 100644
+--- a/src/addon/ui_layer.hpp
++++ b/src/addon/ui_layer.hpp
+@@ -46,4 +46,8 @@ void on_present(reshade::api::swapchain* chain);
+ // the final pictures, the layers known over frames - as on a fresh start (user 2026-11-26: "relearn button should make xpar forget
+ // everything as if it was a fresh start"; a game draws its HUD one way, so nothing is forgotten on its own).
+ void forget();
++// (WarpStrike) The per-draw tracking on or off. Off while XPAR is off: every draw, bind, clear, copy and barrier of the game then
++// costs one relaxed load and a return - no lock, no lookup, no shader resource query. Turned back on, what was tracked is forgotten
++// (as forget, plus each context's bound targets and pipelines), so nothing seen before the pause is taken for this frame's.
++void set_on(bool on);
+ }
+-- 
+2.43.0
+
