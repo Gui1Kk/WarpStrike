@@ -1,0 +1,3 @@
+# CS2 patches for upstream/FrameWarp, applied in this order by scripts/build.ps1.
+# One file name per line (relative to this folder). Lines starting with # are ignored.
+# Empty for now: the baseline test uses stock FrameWarp 2.5.0.
