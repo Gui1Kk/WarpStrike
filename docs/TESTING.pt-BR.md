@@ -1,0 +1,69 @@
+# Plano de testes
+
+Objetivo da primeira rodada: saber até onde o FrameWarp original já funciona no CS2 e o que precisa de patch. Cada passo depende do anterior; pare no primeiro que falhar e anote.
+
+**Sempre:** conta de teste, `-insecure`, servidor local. Para o servidor: console > `map de_dust2`, depois `exec warpstrike_test` (deixa os bots parados, munição infinita e `fps_max 60`).
+
+## Passo a passo
+
+### 1. O ReShade carrega
+- **Faça:** abra o CS2. Aperte **Home**.
+- **Passa se:** o menu do ReShade abre e a aba **Add-ons** lista o **XPAR** (FrameWarp).
+- **Se falhar:** confira se o ReShade é a versão *with full add-on support* e se o `dxgi.dll` está ao lado do `cs2.exe`.
+
+### 2. A profundidade aparece
+- **Faça:** no ReShade, ligue o efeito **DisplayDepth**.
+- **Passa se:** a metade da tela mostra o mapa em tons de cinza, perto escuro e longe claro (ou o contrário), com as paredes e os bots reconhecíveis.
+- **Se falhar** (tudo preto, branco ou parado): na aba **Add-ons > Generic Depth**, veja a lista de buffers e teste outro; ligue *Copy depth buffer before clear operations*. Tire print da lista.
+- Desligue o DisplayDepth depois.
+
+### 3. O painel e o presenter
+- **Faça:** **Home > Add-ons > XPAR**.
+- **Passa se:** o presenter inicia sozinho e o contador mostra **GAME** perto de 60 e **OUT** perto da taxa do seu monitor.
+- **Anote:** o que o painel diz sobre a fonte de profundidade, da câmera e do HUD.
+
+### 4. O warp aparece (A/B)
+- **Faça:** com `fps_max 60`, gire devagar e depois rápido. Ligue e desligue **Show original (A/B)**.
+- **Passa se:** com o warp, o giro parece tão liso quanto a taxa do monitor; com o original, parece 60 fps.
+- **Anote:** tremidas, imagem pulando, cenário entortando.
+
+### 5. O HUD fica parado
+- **Faça:** gire olhando a mira, o radar, a vida e a munição.
+- **Passa se:** nada do HUD treme, duplica ou deixa rastro.
+- **Se falhar:** teste as opções de **Take the HUD from** e anote qual chega mais perto. Esse é o ponto que mais deve precisar de patch, porque o FrameWarp ainda não cobre jogos DX11 que desenham o HUD direto no back buffer.
+- **Para o patch:** marque *Record detailed diagnostics*, gire e aperte **Ctrl+Shift+D**. Guarde os arquivos gerados.
+
+### 6. A arma fica parada
+- **Faça:** gire e observe a arma e as mãos.
+- **Passa se:** ficam firmes na tela, sem borrar contra o cenário.
+- **Compare:** `r_drawviewmodel 0` (se o comando existir no build atual) para ver o warp sem a arma.
+
+### 7. As bordas
+- **Faça:** flicks rápidos de 90° para os lados.
+- **Passa se:** a borda da tela mostra no máximo uma faixa fina pontilhada ou borrada que some logo.
+- **Anote:** a opção de **Uncovered screen edges** que ficou melhor.
+
+### 8. Latência
+- **No contador:** ligue a latência sob o contador e anote o valor **XPAR** (quanto ele tira ou põe).
+- **Com o celular em câmera lenta** (240 fps, se tiver): filme o mouse e a tela juntos, dê um movimento seco para o lado e conte os quadros entre o mouse começar a andar e a tela começar a girar. Faça 5 vezes com o warp e 5 com o original.
+
+## Matriz da segunda rodada
+
+Só depois que os passos 1 a 4 passarem.
+
+| `fps_max` | Reflex | MSAA | Anotar |
+|---|---|---|---|
+| 60 | off | off | linha de base |
+| metade do monitor | off | off | |
+| igual ao monitor | off | off | ainda ajuda? |
+| metade do monitor | on | off | o FrameWarp diz que se afasta quando o Reflex está ligado |
+| metade do monitor | off | 4x | a profundidade continua certa? |
+
+## O que me mandar
+
+- O passo em que parou e o que viu.
+- `ReShade.log` (em `game\bin\win64`) e a pasta `game\bin\win64\FrameWarp\logs` (se ela não existir, procure em `%LOCALAPPDATA%\FrameWarp`).
+- Prints do painel XPAR e, se der, um vídeo curto.
+- Se preferir, use o modelo de issue **Test report** no GitHub.
+
+Depois: `scripts\toggle-reshade.ps1 -Off` e tire o `-insecure`.
