@@ -1,5 +1,6 @@
 # Moves ReShade and FrameWarp out of CS2's folder (-Off) and back (-On), or shows what is there (-Status).
-# Use -Off before every normal (VAC) session.
+# This is for pauses between test sessions. When testing is over, or before the account is used to play,
+# run scripts\uninstall-all.ps1 instead: it deletes everything, the parked files included.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Status
 #   powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Off
@@ -37,8 +38,8 @@ function Show-State {
         }
     }
     $parked = @($items | Where-Object { Test-Path (Join-Path $parking $_) })
-    if ($active.Count) { Write-Warn "ACTIVE in ${bin}: $($active -join ', ')  ->  only start CS2 with -insecure" }
-    else { Write-Ok "Nothing from ReShade or FrameWarp in $bin. Safe for normal play." }
+    if ($active.Count) { Write-Warn "ACTIVE in ${bin}: $($active -join ', ')  ->  only start CS2 with -insecure -dev" }
+    else { Write-Ok "Nothing from ReShade or FrameWarp is active in $bin." }
     if ($parked.Count) { Write-Host "    Parked in ${parking}: $($parked -join ', ')" }
     return $active.Count
 }
@@ -58,7 +59,7 @@ if ($Off) {
         Write-Ok "Moved $name"
     }
     if ((Show-State) -gt 0) { throw "Something is still active. Check the folder before playing." }
-    Write-Host "Remember to remove -insecure from the launch options."
+    Write-Host "Files are parked, not deleted. Before playing on this account: scripts\uninstall-all.ps1, then remove -insecure -dev."
 } else {
     foreach ($name in $items) {
         $src = Join-Path $parking $name
@@ -69,5 +70,5 @@ if ($Off) {
         Write-Ok "Restored $name"
     }
     Show-State | Out-Null
-    Write-Host "Start CS2 with -insecure only."
+    Write-Host "Start CS2 with -insecure -dev only."
 }
