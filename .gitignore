@@ -2,9 +2,6 @@
 /build/
 /dist/
 /out/
-# Third-party SDKs fetched by scripts/build.ps1 (not redistributable or too large)
-/upstream/FrameWarp/third_party/DLSS/
-/upstream/FrameWarp/third_party/latewarp/*.dll
 # NVIDIA runtime DLLs must never be committed
 nvngx_*.dll
 # Local test data
