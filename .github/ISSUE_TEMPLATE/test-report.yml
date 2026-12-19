@@ -1,0 +1,42 @@
+name: Test report / Relatório de teste
+description: Result of a WarpStrike test in CS2 (offline, -insecure)
+labels: [test-report]
+body:
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety / Segurança
+      options:
+        - label: CS2 was started with -insecure on a test account, offline / O CS2 foi aberto com -insecure, numa conta de teste, offline
+          required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions / Versões
+      description: WarpStrike commit, FrameWarp version, ReShade version, CS2 build, GPU driver
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware
+      description: GPU, CPU, monitor refresh rate, resolution
+  - type: textarea
+    id: settings
+    attributes:
+      label: Game settings / Configurações do jogo
+      description: Window mode, fps_max, NVIDIA Reflex, MSAA, upscaling
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Furthest test step that passed / Último passo do teste que passou
+      options: ["1 ReShade loads", "2 Depth visible", "3 XPAR panel and presenter", "4 Warp visible (A/B)", "5 HUD still", "6 Viewmodel still", "7 Edges acceptable", "8 Latency measured"]
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened / O que aconteceu
+      description: What you saw, and what you expected. Attach ReShade.log and screenshots or a short clip.
+    validations:
+      required: true
