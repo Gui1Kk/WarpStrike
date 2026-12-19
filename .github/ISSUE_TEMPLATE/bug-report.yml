@@ -1,0 +1,26 @@
+name: Bug report
+description: Something in the scripts, docs or build is wrong (for in-game results, use Test report)
+labels: [bug]
+body:
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety
+      options:
+        - label: I read DISCLAIMER.md, and any CS2 run was on a disposable test account with -insecure -dev, offline
+          required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran, what you expected, and the full output.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: WarpStrike commit, Windows version, PowerShell version ($PSVersionTable.PSVersion)
+    validations:
+      required: true
