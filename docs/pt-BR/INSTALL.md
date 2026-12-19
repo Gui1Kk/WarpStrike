@@ -1,6 +1,15 @@
-# Instalação (CS2, offline, `-insecure`)
+# Instalação (CS2, offline, `-insecure -dev`)
 
-Leia antes o [SAFETY.md](SAFETY.md). Tudo aqui é para a conta de teste, em servidor local com bots.
+[English](../INSTALL.md) | Português (Brasil) (tradução)
+
+> [!CAUTION]
+> **Leia o [aviso de risco](DISCLAIMER.md) antes de começar.** Em resumo:
+> - Abra o CS2 com o WarpStrike instalado **só** com as opções de inicialização `-insecure -dev`.
+> - Use uma **conta de teste descartável, sem nada de valor**, e só servidor local com bots.
+> - **Desinstale depois dos testes** (seção [Desinstalar](#desinstalar-depois-dos-testes)) e tire o `-insecure -dev` antes de usar a conta para jogar.
+> - Mesmo assim, **não garantimos a segurança posterior da conta**. Não nos responsabilizamos por nenhuma perda. O aviso está dado.
+
+Tudo aqui é para a conta de teste, em servidor local com bots. As regras práticas estão no [SAFETY.md](SAFETY.md).
 
 São dois caminhos. O **A** é o mais rápido para o primeiro teste, porque usa o FrameWarp já compilado e, por enquanto, o WarpStrike ainda não tem patches. O **B** compila pelo repositório e passa a ser o caminho quando entrarem os patches do CS2.
 
@@ -40,7 +49,7 @@ São dois caminhos. O **A** é o mais rápido para o primeiro teste, porque usa 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1 -FrameWarpDir "C:\WarpStrike\FrameWarp-2.5.0"
    ```
-   O script acha o CS2 pela Steam, confere se o ReShade é o certo, avisa se faltar `-insecure` e chama o instalador do próprio FrameWarp. Também copia o `warpstrike_test.cfg` para `game\csgo\cfg`.
+   O script mostra o aviso de risco e pede que você digite `YES` para continuar. Depois acha o CS2 pela Steam, confere se o ReShade é o certo, avisa se faltar `-insecure -dev` e chama o instalador do próprio FrameWarp. Também copia o `warpstrike_test.cfg` para `game\csgo\cfg`.
 
 ## 2B. Compilar pelo repositório
 
@@ -57,23 +66,31 @@ O `build.ps1` baixa o SDK do DLSS da NVIDIA uma vez (o build do FrameWarp exige 
 
 ## 3. Primeira abertura
 
-1. Abra o CS2 pela Steam (com `-insecure`). No canto deve aparecer a faixa do ReShade.
+1. Abra o CS2 pela Steam (com `-insecure -dev`). No canto deve aparecer a faixa do ReShade.
 2. Feche o CS2 uma vez e cole o conteúdo de `profiles\cs2\FrameWarp.ini` na seção `[FrameWarp]` do `ReShade.ini` em `game\bin\win64`. Isso liga o contador de FPS e os logs. (O FrameWarp volta aos padrões na primeira abertura de cada versão, por isso o perfil entra depois.)
-3. Siga o [TESTING.pt-BR.md](TESTING.pt-BR.md).
+3. Siga o [plano de testes](TESTING.md).
 
-## Desligar antes de jogar normalmente
+## Pausa entre sessões de teste
+
+Se for testar de novo em seguida, dá para só estacionar os arquivos fora da pasta do jogo:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Off
 powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Status
 ```
 
-Depois tire o `-insecure` das opções de inicialização. Para voltar a testar: `-On` e `-insecure` de novo.
+`-On` devolve tudo. Isso **não** é desinstalar: não jogue com a conta nesse estado.
 
-## Desinstalar o FrameWarp
+## Desinstalar depois dos testes
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1 -Uninstall
-```
+Faça isto ao terminar os testes, e sempre antes de usar a conta para jogar.
 
-O ReShade sai pelo próprio instalador dele.
+1. Com o CS2 fechado:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1
+   ```
+   O script roda o desinstalador do FrameWarp, lista o que vai apagar (FrameWarp, `dxgi.dll` do ReShade, `ReShade.ini`, `ReShade.log`, `reshade-shaders`, o `warpstrike_test.cfg` e a pasta `warpstrike_disabled`) e só apaga depois que você digitar `YES`. Ele não mexe em nenhum outro arquivo do jogo.
+2. Na Steam, tire o `-insecure -dev` das opções de inicialização (CS2 > Propriedades > Geral).
+3. Na Steam, verifique os arquivos do jogo (CS2 > Propriedades > Arquivos instalados > Verificar integridade dos arquivos do jogo).
+
+Mesmo depois disso, a segurança da conta não é garantida. Veja o [aviso de risco](DISCLAIMER.md).

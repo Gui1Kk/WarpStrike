@@ -1,8 +1,13 @@
 # Plano de testes
 
+> Tradução para o português do [TESTING.md](../TESTING.md).
+
 Objetivo da primeira rodada: saber até onde o FrameWarp original já funciona no CS2 e o que precisa de patch. Cada passo depende do anterior; pare no primeiro que falhar e anote.
 
-**Sempre:** conta de teste, `-insecure`, servidor local. Para o servidor: console > `map de_dust2`, depois `exec warpstrike_test` (deixa os bots parados, munição infinita e `fps_max 60`).
+> [!CAUTION]
+> Só na conta de teste descartável, com `-insecure -dev`, em servidor local. Ao terminar, desinstale tudo (`scripts\uninstall-all.ps1`). Leia o [aviso de risco](DISCLAIMER.md).
+
+**Sempre:** conta de teste, `-insecure -dev`, servidor local. Para o servidor: console > `map de_dust2`, depois `exec warpstrike_test` (deixa os bots parados, munição infinita e `fps_max 60`).
 
 ## Passo a passo
 
@@ -66,4 +71,4 @@ Só depois que os passos 1 a 4 passarem.
 - Prints do painel XPAR e, se der, um vídeo curto.
 - Se preferir, use o modelo de issue **Test report** no GitHub.
 
-Depois: `scripts\toggle-reshade.ps1 -Off` e tire o `-insecure`.
+Ao terminar: `scripts\uninstall-all.ps1`, tire o `-insecure -dev` das opções de inicialização e verifique os arquivos do jogo na Steam. Veja [Desinstalar depois dos testes](INSTALL.md#desinstalar-depois-dos-testes).
