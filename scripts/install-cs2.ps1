@@ -34,8 +34,8 @@ Write-Host "  - Use a disposable test account with nothing of value, offline wit
 Write-Host "  - Uninstall after testing (scripts\uninstall-all.ps1), before using the account to play."
 Write-Host "  - Even then, the account's safety is NOT guaranteed. No liability for any loss: you have been warned."
 if (-not $AcceptRisk) {
-    $answer = (Read-Host "Type YES to accept and continue").Trim()
-    if ($answer -cnotmatch '^YES$') { Write-Host "Nothing changed."; return }
+    $answer = (Read-Host "Type YES in uppercase to accept and continue").Trim()
+    if ($answer -cnotmatch '^YES$') { Write-Host "Installation cancelled. Expected uppercase YES. Nothing changed."; return }
 }
 
 Write-Step "Finding CS2"
@@ -51,9 +51,12 @@ if (Test-Path -LiteralPath (Get-StorePath $layout)) { throw "Installation parked
 Write-Step "Checking ReShade"
 $dxgi = Join-Path $bin "dxgi.dll"
 if (-not (Test-IsReShade $dxgi)) {
-    throw "ReShade (dxgi.dll) not found in $bin. Install ReShade WITH FULL ADD-ON SUPPORT for cs2.exe, choosing DirectX 10/11/12. See docs\INSTALL.md."
+    throw "ReShade (dxgi.dll) not found in $bin. Install ReShade WITH FULL ADD-ON SUPPORT for cs2.exe, choosing DirectX 10/11/12. Select Standard effects. See docs\INSTALL.md."
 }
-$rsVersion = (Get-Item $dxgi).VersionInfo.ProductVersion
+if (!(Test-Path -LiteralPath (Split-Path -Parent $layout.Shader) -PathType Container)) {
+    throw "Missing reshade-shaders\Shaders. Check the Standard effects package in ReShade setup."
+}
+$rsVersion = (Get-Item -LiteralPath $dxgi).VersionInfo.ProductVersion
 Write-Ok "ReShade $rsVersion"
 if ($rsVersion -and $rsVersion -notmatch '^6\.') { Write-Warn "FrameWarp needs ReShade 6.x." }
 

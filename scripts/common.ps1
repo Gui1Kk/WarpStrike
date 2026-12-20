@@ -14,9 +14,10 @@ function Get-SteamRoot([string]$SteamPath) {
 # Every Steam library folder listed in libraryfolders.vdf, plus Steam's own folder.
 function Get-SteamLibraries([string]$SteamRoot) {
     $libraries = @($SteamRoot)
+    if (!(Test-Path -LiteralPath $SteamRoot -PathType Container -ErrorAction SilentlyContinue)) { return @() }
     $vdf = Join-Path $SteamRoot "steamapps\libraryfolders.vdf"
-    if (Test-Path $vdf) {
-        foreach ($m in [regex]::Matches((Get-Content -Raw $vdf), '"path"\s+"([^"]+)"')) {
+    if (Test-Path -LiteralPath $vdf -PathType Leaf) {
+        foreach ($m in [regex]::Matches([string](Get-Content -Raw -LiteralPath $vdf -Encoding UTF8), '"path"\s+"([^"]+)"')) {
             $libraries += ($m.Groups[1].Value -replace '\\\\', '\')
         }
     }
@@ -25,19 +26,22 @@ function Get-SteamLibraries([string]$SteamRoot) {
 
 # The folder that holds cs2.exe (...\game\bin\win64), or $null.
 function Find-CS2BinDir([string]$CS2Dir, [string]$SteamPath) {
-    $candidates = @()
     if ($CS2Dir) {
-        $candidates += $CS2Dir
-        $candidates += (Join-Path $CS2Dir "game\bin\win64")
+        if (!(Test-Path -LiteralPath $CS2Dir -PathType Container -ErrorAction SilentlyContinue)) { return $null }
+        $folders = @($CS2Dir, (Join-Path $CS2Dir "game\bin\win64"))
     } else {
-        foreach ($lib in (Get-SteamLibraries (Get-SteamRoot $SteamPath))) {
-            if (Test-Path (Join-Path $lib "steamapps\appmanifest_$Script:CS2AppId.acf")) {
-                $candidates += (Join-Path $lib "steamapps\common\$Script:CS2FolderName\game\bin\win64")
+        $folders = foreach ($lib in (Get-SteamLibraries (Get-SteamRoot $SteamPath))) {
+            # Steam retains offline drives. Join-Path itself can throw on a missing drive.
+            if (![IO.Directory]::Exists($lib)) { continue }
+            if ([IO.File]::Exists([IO.Path]::Combine($lib, "steamapps\appmanifest_$Script:CS2AppId.acf"))) {
+                [IO.Path]::Combine($lib, "steamapps\common\$Script:CS2FolderName\game\bin\win64")
             }
         }
     }
-    foreach ($c in $candidates) {
-        if (Test-Path -PathType Leaf -LiteralPath (Join-Path $c "cs2.exe")) { return (Resolve-Path -LiteralPath $c).Path.TrimEnd([char]92) }
+    foreach ($folder in $folders) {
+        if (Test-Path -PathType Leaf -LiteralPath "$folder\cs2.exe" -ErrorAction SilentlyContinue) {
+            return (Resolve-Path -LiteralPath $folder).Path.TrimEnd([char]92)
+        }
     }
     return $null
 }

@@ -1,9 +1,9 @@
 # Builds FrameWarp with WarpStrike's CS2 patches.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1            # Release build
-#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Clean     # wipe the build folder first
-#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test      # also run FrameWarp's unit tests
-#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test -NoGpu   # skip the GPU tests (a machine without a GPU)
+#   powershell -ExecutionPolicy RemoteSigned -File scripts\build.ps1            # Release build
+#   powershell -ExecutionPolicy RemoteSigned -File scripts\build.ps1 -Clean     # wipe the build folder first
+#   powershell -ExecutionPolicy RemoteSigned -File scripts\build.ps1 -Test      # also run FrameWarp's unit tests
+#   powershell -ExecutionPolicy RemoteSigned -File scripts\build.ps1 -Test -NoGpu   # skip the GPU tests (a machine without a GPU)
 #
 # Needs: Git, CMake 3.24+, Visual Studio 2022 with "Desktop development with C++" (MSVC x64).
 # Steps:
@@ -16,7 +16,8 @@ param(
     [switch]$Clean,
     [switch]$Test,
     [switch]$NoGpu,     # with -Test: skip the tests that need a real GPU
-    [string]$Generator = "Visual Studio 17 2022"
+    [string]$Generator = "Visual Studio 17 2022",
+    [switch]$CheckTools  # check tools only, without modifying the submodule
 )
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\common.ps1"
@@ -28,11 +29,42 @@ function Invoke-Native([string]$what, [scriptblock]$block) {
     if ($LASTEXITCODE) { throw "$what failed (exit code $LASTEXITCODE)." }
 }
 
-Write-Step "Checking tools"
-foreach ($tool in @("git", "cmake")) {
-    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool not found on PATH." }
+function Find-CMake([switch]$RequireCTest) {
+    $paths = @(Get-Command cmake.exe -CommandType Application -All -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.Source })
+    $paths += "$repo\out\tools\cmake\data\bin\cmake.exe"
+    $paths += "$env:ProgramFiles\CMake\bin\cmake.exe"
+    $paths += "$env:LOCALAPPDATA\Programs\CMake\bin\cmake.exe"
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+        $paths += @(& $vswhere -products '*' -find 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe')
+    }
+
+    foreach ($path in ($paths | Select-Object -Unique)) {
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        $runner = Join-Path (Split-Path -Parent $path) 'ctest.exe'
+        if ($RequireCTest -and !(Test-Path -LiteralPath $runner -PathType Leaf)) { continue }
+        try {
+            $info = @(& $path --version)
+            if ($LASTEXITCODE -ne 0 -or $info[0] -notmatch '^cmake version (\d+\.\d+\.\d+)') { continue }
+            if ([version]$Matches[1] -lt [version]'3.24.0') { continue }
+            Write-Ok "$($info[0]) ($path)"
+            return $path
+        } catch {
+            Write-Warn "Cannot run $path. Trying another installation."
+        }
+    }
+    throw 'CMake 3.24+ not found. Install CMake or the Visual Studio C++ CMake tools. Tests also need ctest.exe beside cmake.exe.'
 }
-Write-Ok ((cmake --version | Select-Object -First 1))
+
+Write-Step "Checking tools"
+if (!(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)) { throw 'Git not found on PATH.' }
+$cmake = Find-CMake -RequireCTest:$Test
+$ctest = Join-Path (Split-Path -Parent $cmake) 'ctest.exe'
+if ($CheckTools) {
+    if ($Test) { Invoke-Native 'ctest version' { & $ctest --version } }
+    return
+}
 
 Write-Step "Resetting upstream\FrameWarp to the pinned commit"
 Invoke-Native "git submodule update" { git -C $repo submodule update --init --force upstream/FrameWarp }
@@ -71,16 +103,16 @@ if ($Clean -and (Test-Path $build)) {
 
 Write-Step "Configuring"
 $testing = if ($Test) { "ON" } else { "OFF" }
-Invoke-Native "cmake configure" { cmake -S $fw -B $build -G $Generator -A x64 "-DBUILD_TESTING=$testing" }
+Invoke-Native "cmake configure" { & $cmake -S $fw -B $build -G $Generator -A x64 "-DBUILD_TESTING=$testing" }
 
 Write-Step "Building"
-Invoke-Native "cmake build" { cmake --build $build --config Release --parallel }
+Invoke-Native "cmake build" { & $cmake --build $build --config Release --parallel }
 
 if ($Test) {
     Write-Step "Running FrameWarp's tests"
     # pipeline_tests and d3d11_tests create GPU devices; the rest are CPU-only.
-    if ($NoGpu) { Invoke-Native "ctest" { ctest --test-dir $build -C Release --output-on-failure -E "pipeline|d3d11_transport" } }
-    else { Invoke-Native "ctest" { ctest --test-dir $build -C Release --output-on-failure } }
+    if ($NoGpu) { Invoke-Native "ctest" { & $ctest --test-dir $build -C Release --output-on-failure -E "pipeline|d3d11_transport" } }
+    else { Invoke-Native "ctest" { & $ctest --test-dir $build -C Release --output-on-failure } }
 }
 
 $addon = Join-Path $build "Release\FrameWarp.addon64"

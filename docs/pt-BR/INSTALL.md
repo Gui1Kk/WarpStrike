@@ -50,9 +50,9 @@ O caminho A usa a versão original. O B aplica os patches do repositório. Revis
    ```
 3. Com o CS2 fechado:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1 -FrameWarpDir "C:\WarpStrike\FrameWarp-2.5.0"
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File scripts\install-cs2.ps1 -FrameWarpDir "C:\WarpStrike\FrameWarp-2.5.0"
    ```
-   Confirme com YES. O script confere os metadados da DLL e avisa sobre opções ausentes. Confira o suporte completo a add-ons separadamente. Ele copia o add-on, o presenter, o shader e o CFG opcional sem substituir arquivos.
+   Confirme digitando `YES` em maiúsculas. O script confere os metadados da DLL e avisa sobre opções ausentes. Confira o suporte completo a add-ons separadamente. Ele copia o add-on, o presenter, o shader e o CFG opcional sem substituir arquivos.
 
 ## 2B. Compilar pelo repositório
 
@@ -61,8 +61,8 @@ Precisa de Git, CMake 3.24+ e Visual Studio 2022 com **Desenvolvimento para desk
 ```powershell
 git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
 cd C:\WarpStrike\repo
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File scripts\build.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File scripts\install-cs2.ps1
 ```
 
 O `build.ps1` baixa o SDK do DLSS da NVIDIA uma vez (o build do FrameWarp exige os headers dele, mesmo sem DLSS no CS2), aplica os patches de `patches\` e compila.

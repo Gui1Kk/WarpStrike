@@ -40,10 +40,24 @@ Para testar os patches, compile a branch `dev` com Git, CMake 3.24+ e Visual Stu
 ```powershell
 git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike
 cd WarpStrike
+```
+
+Se já clonou o projeto, comece aqui, na raiz do WarpStrike. Se o PowerShell bloquear scripts locais, execute o comando abaixo uma vez por janela, depois de revisar os scripts. A política vale apenas para o processo atual.
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned -Force
+```
+
+O script procura o CMake 3.24 ou mais recente no `PATH`, em `out\tools\cmake\data\bin`, nas pastas padrão do CMake e no Visual Studio. Não é preciso editar o `PATH`. Se nenhuma instalação compatível for encontrada, instale o CMake ou o componente de CMake para C++ do Visual Studio. O primeiro comando abaixo verifica Git, CMake e CTest sem alterar o submódulo. O segundo compila o projeto.
+
+```powershell
+.\scripts\build.ps1 -CheckTools -Test
 .\scripts\build.ps1
 ```
 
 Com o jogo fechado e o ReShade já instalado, execute `.\scripts\install-cs2.ps1`. A versão original distribuída pelo FrameWarp serve como referência e não inclui os patches. Para um pacote do WarpStrike já extraído, use `.\scripts\install-cs2.ps1 -FrameWarpDir .\framewarp` na raiz do pacote.
+
+O instalador ignora bibliotecas Steam indisponíveis. Se necessário, indique a pasta do jogo com `-CS2Dir`. Confirme com **`YES` em maiúsculas**. A resposta `yes` cancela a instalação. Se faltar `dxgi.dll` ao lado de `cs2.exe` ou a pasta `reshade-shaders\Shaders`, confira a instalação do ReShade com suporte completo a add-ons e o pacote **Standard effects**.
 
 ## Pausar, restaurar ou remover
 
