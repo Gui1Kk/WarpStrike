@@ -1,0 +1,33 @@
+From a2c977ee707f0e7ab24927733f7b5b58dfbc8aac Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 02:19:50 -0400
+Subject: [PATCH] Expose warp engine choice and keep XPAR when Latewarp is
+ unavailable
+
+---
+ src/addon/addon.cpp | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
+index d7d69dd..06ae5ec 100644
+--- a/src/addon/addon.cpp
++++ b/src/addon/addon.cpp
+@@ -1211,7 +1211,7 @@ struct HiddenFromUi {
+     bool present_lead = true;
+     bool frame_cap = false;
+     bool gpu_priority = true;
+-    bool warp_engine = true;
++    bool warp_engine = false;
+     bool forward_splat = true;
+     bool background_memory = true;
+     bool memory_resolution = true;
+@@ -1673,7 +1673,8 @@ void draw_overlay(effect_runtime*) {
+                  "place. Remembered per game.", why_engine);
+         }
+         if (!latewarp && shown_in_ui(kHiddenFromUi.warp_engine))
+-            ImGui::TextDisabled("NVIDIA Latewarp is not installed (optional: nvngx_latewarp.dll, NVIDIA GPUs only)");
++            ImGui::TextDisabled("%s", !sh.presenter.latewarp ? "XPAR active. Waiting for presenter status." :
++                                "XPAR active. NVIDIA Latewarp unavailable (see presenter.log).");
+         bool ui = s.use_ui_tags != 0;
+         if (shown_in_ui(kHiddenFromUi.keep_hud_still) && ImGui::Checkbox("Keep HUD still (HUD-less + UI tags)", &ui)) s.use_ui_tags = ui;
+         // What is kept unwarped: the HUD (detected in games without HUD layers) and what moves with the

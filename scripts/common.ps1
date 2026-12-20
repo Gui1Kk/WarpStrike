@@ -17,6 +17,10 @@ function Get-SteamRoot([string]$SteamPath) {
 function Test-PathQuiet([string]$path, [switch]$File, [switch]$Folder) {
     if ([string]::IsNullOrWhiteSpace($path)) { return $false }
     try {
+        # A PowerShell cd does not necessarily change the process directory used by .NET.
+        if (![IO.Path]::IsPathRooted($path)) {
+            $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+        }
         if ($File) { return [IO.File]::Exists($path) }
         if ($Folder) { return [IO.Directory]::Exists($path) }
         return [IO.File]::Exists($path) -or [IO.Directory]::Exists($path)

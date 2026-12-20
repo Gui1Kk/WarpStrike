@@ -11,6 +11,14 @@ $bin = "$game\game\bin\win64"
 [void][IO.Directory]::CreateDirectory("$steam\steamapps")
 [IO.File]::WriteAllText("$apps\appmanifest_730.acf",'fixture')
 [IO.File]::WriteAllText("$bin\cs2.exe",'fixture')
+[IO.File]::WriteAllText("$lib\FrameWarp.addon64",'fixture')
+Push-Location -LiteralPath $root
+try {
+    $relative = '.\Library [test]\FrameWarp.addon64'
+    if ([IO.File]::Exists($relative)) { throw 'Fixture needs a different process directory.' }
+    if (!(Test-PathQuiet $relative -File)) { throw 'Relative add-on lookup after cd failed.' }
+    if (!(Test-PathQuiet '.\Library [test]' -Folder)) { throw 'Relative folder lookup failed.' }
+} finally { Pop-Location }
 $missing = 'MissingSteamDrive:\Library'
 foreach ($order in 0,1) {
     $paths = if ($order) { $lib,$missing } else { $missing,$lib }

@@ -1,0 +1,273 @@
+From 1b7de4904e28bf03ff964a8aa248142d5c7df65b Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 02:19:41 -0400
+Subject: [PATCH] Avoid calling into destroyed capture state when CS2 exits via
+ quit
+
+---
+ src/addon/addon.cpp          |  2 ++
+ src/addon/camera_search.cpp  |  2 ++
+ src/addon/depth_choice.cpp   | 16 +++++++++++++++-
+ src/addon/fault_log.cpp      |  5 ++++-
+ src/addon/fault_log.hpp      |  4 ++++
+ src/addon/hud_learn.cpp      |  4 ++++
+ src/addon/mv_probe.cpp       |  2 ++
+ src/addon/output_effects.cpp |  2 ++
+ src/addon/shader_scan.cpp    |  2 ++
+ src/addon/ui_layer.cpp       |  4 ++++
+ src/addon/ui_probe.cpp       |  3 +++
+ 11 files changed, 44 insertions(+), 2 deletions(-)
+
+diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
+index 02f93a3..da25dbb 100644
+--- a/src/addon/addon.cpp
++++ b/src/addon/addon.cpp
+@@ -697,6 +697,7 @@ void on_init_swapchain(swapchain* sc, bool) {
+ }
+
+ void on_destroy_swapchain(swapchain* sc, bool resize) {
++    if (fw::process_exiting.load()) return;
+     if (resize) return;
+     swapchain* expected = sc;
+     g_attached_chain.compare_exchange_strong(expected, nullptr);
+@@ -798,6 +799,7 @@ bool g_finish_present_seen = false;
+
+ // Vulkan: the images imported into the game's device go before the device does.
+ void on_destroy_device(device* dev) {
++    if (fw::process_exiting.load()) return;
+     if (g_producer && dev->get_api() == device_api::vulkan) {
+         g_pending_vk = {};
+         g_producer->detach_vulkan();
+diff --git a/src/addon/camera_search.cpp b/src/addon/camera_search.cpp
+index db42c46..e87a9a6 100644
+--- a/src/addon/camera_search.cpp
++++ b/src/addon/camera_search.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/camera_search.hpp"
+ #include "common/inline_hook.hpp"
+ #include <reshade.hpp>
+@@ -971,6 +972,7 @@ bool on_update_buffer(device* dev, const void* data, resource dest, uint64_t off
+     return false;
+ }
+ void on_destroy(device* dev, resource res) {
++    if (fw::process_exiting.load()) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     const auto it = g_mapped.find(res.handle);
+     if (it == g_mapped.end()) return;
+diff --git a/src/addon/depth_choice.cpp b/src/addon/depth_choice.cpp
+index 9be079b..7460f26 100644
+--- a/src/addon/depth_choice.cpp
++++ b/src/addon/depth_choice.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/depth_choice.hpp"
+ #include "addon/frame_cap.hpp"
+ #include "addon/reshade_feed.hpp"
+@@ -83,6 +84,7 @@ bool on_begin_pass(command_list* cmd_list, uint32_t, const render_pass_render_ta
+ resource g_twin{0};  // (see on_present)
+ std::atomic<bool> g_twin_gone{false};
+ void on_destroy(device*, resource res) {
++    if (fw::process_exiting.load()) return;
+     if (res.handle == g_twin.handle) g_twin_gone = true;
+     if (!g_track.load(std::memory_order_relaxed)) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+@@ -99,6 +101,10 @@ constexpr double kAcceptScore = 0.25;
+
+ // Reads XPAR.fx's probe back to the CPU (a few frames after the copy).
+ struct ProbeReader {
++    ~ProbeReader() {
++        // The OS reclaims these at ExitProcess. Never call back into D3D under loader lock.
++        if (fw::process_exiting.load()) { staging.Detach(); readback.Detach(); }
++    }
+     ComPtr<ID3D12Resource> readback;
+     ComPtr<ID3D11Texture2D> staging;  // (Direct3D 11)
+     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+@@ -518,7 +524,15 @@ void on_begin_effects(effect_runtime*, command_list* cmd_list, resource_view, re
+     cmd_list->copy_resource(g_twin, g_twin_copy);
+     cmd_list->barrier(2, both, to, from);
+ }
+-void on_destroy_runtime(effect_runtime* runtime) { if (runtime == g_runtime) { drop_twin(runtime); g_runtime = nullptr; } }
++void on_destroy_runtime(effect_runtime* runtime) {
++    if (fw::process_exiting.load()) return;
++    if (runtime == g_runtime) {
++        drop_twin(runtime);
++        c.reader.reset();
++        g_orient.reader.reset();
++        g_runtime = nullptr;
++    }
++}
+
+ void register_depth_choice_events() {
+     reshade::register_event<reshade::addon_event::bind_render_targets_and_depth_stencil>(on_bind);
+diff --git a/src/addon/fault_log.cpp b/src/addon/fault_log.cpp
+index 0a8f2a8..5a96676 100644
+--- a/src/addon/fault_log.cpp
++++ b/src/addon/fault_log.cpp
+@@ -257,6 +257,9 @@ void fault_log_process_exit() { note("process exiting (ExitProcess or the end of
+ }  // namespace fw
+
+ BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID reserved) {
+-    if (reason == DLL_PROCESS_DETACH && reserved) fw::fault_log_process_exit();
++    if (reason == DLL_PROCESS_DETACH && reserved) {
++        fw::process_exiting.store(true);
++        fw::fault_log_process_exit();
++    }
+     return TRUE;
+ }
+diff --git a/src/addon/fault_log.hpp b/src/addon/fault_log.hpp
+index 074c3a7..f5f3a92 100644
+--- a/src/addon/fault_log.hpp
++++ b/src/addon/fault_log.hpp
+@@ -1,5 +1,9 @@
+ #pragma once
+ #include <string>
++#include <atomic>
++
++// Set before CRT static destruction. D3D can call back from global COM releases.
++namespace fw { inline std::atomic_bool process_exiting{false}; }
+
+ namespace fw {
+ // Records faults that end a program (where, and the call stack) to <logs_dir>\crash.txt - see fault_log.cpp.
+diff --git a/src/addon/hud_learn.cpp b/src/addon/hud_learn.cpp
+index 09cf243..66fd01b 100644
+--- a/src/addon/hud_learn.cpp
++++ b/src/addon/hud_learn.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/hud_learn.hpp"
+ #include <reshade.hpp>
+ #include <algorithm>
+@@ -217,6 +218,7 @@ void on_init_pipeline(device* dev, pipeline_layout, uint32_t count, const pipeli
+     g_pipes[p.handle] = pipe;
+ }
+ void on_destroy_pipeline(device* dev, pipeline p) {
++    if (fw::process_exiting.load()) return;
+     if (!api_ok(dev)) return;
+     std::unique_lock lock(g_pipes_mutex);
+     g_pipes.erase(p.handle);
+@@ -396,6 +398,7 @@ void on_barrier(command_list* cmd, uint32_t count, const resource* resources, co
+ }
+ // (a destroyed texture is forgotten: never copied again)
+ void on_destroy_resource(device*, resource r) {
++    if (fw::process_exiting.load()) return;
+     if (!r.handle || !watched(r.handle)) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     const auto before = g_finals.size();
+@@ -415,6 +418,7 @@ void on_execute(command_queue*, command_list* cmd) {
+     if (g_exec.size() < 1024) g_exec.push_back(cmd->get_native());
+ }
+ void on_reset(command_list* cmd) {
++    if (fw::process_exiting.load()) return;
+     if (!cmd || idle()) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     g_lists.erase(cmd->get_native());
+diff --git a/src/addon/mv_probe.cpp b/src/addon/mv_probe.cpp
+index 6c0eccd..e0c8d9c 100644
+--- a/src/addon/mv_probe.cpp
++++ b/src/addon/mv_probe.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/mv_probe.hpp"
+ #include "addon/producer.hpp"
+ #include <reshade.hpp>
+@@ -425,6 +426,7 @@ bool on_search_clear(command_list* cmd, resource_view rtv, const float*, uint32_
+ }
+ // (the object gone: the candidate waits for the next one)
+ void on_destroy_resource(device*, resource r) {
++    if (fw::process_exiting.load()) return;
+     std::lock_guard<std::mutex> lock(g_search_mutex);
+     for (Candidate& c : g_candidates) if (c.res == r.handle) c.res = 0;
+     for (auto& seen : g_this_frame) if (seen.first == r.handle) seen.first = 0;
+diff --git a/src/addon/output_effects.cpp b/src/addon/output_effects.cpp
+index e1f7f17..3449c95 100644
+--- a/src/addon/output_effects.cpp
++++ b/src/addon/output_effects.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/output_effects.hpp"
+ #include "addon/reshade_feed.hpp"
+ #include "addon/diag.hpp"
+@@ -123,6 +124,7 @@ bool on_effects_state(effect_runtime* runtime, bool enabled) {
+     return false;
+ }
+ void on_destroy_runtime(effect_runtime* runtime) {
++    if (fw::process_exiting.load()) return;
+     if (runtime != g.runtime) return;
+     g.runtime = nullptr; g.off_by_us = false; g.loaded = false; g.dirty = true;
+ }
+diff --git a/src/addon/shader_scan.cpp b/src/addon/shader_scan.cpp
+index 227b9b8..fbab9b3 100644
+--- a/src/addon/shader_scan.cpp
++++ b/src/addon/shader_scan.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/shader_scan.hpp"
+ #include <reshade.hpp>
+ #include <algorithm>
+@@ -59,6 +60,7 @@ void on_init_pipeline(device*, pipeline_layout, uint32_t count, const pipeline_s
+     }
+ }
+ void on_destroy_device(device*) {
++    if (fw::process_exiting.load()) return;
+     if (g_compute.load()) {
+         char text[160];
+         std::snprintf(text, sizeof(text), "XPAR shader scan: %d compute shaders searched, %d with FSR 2 resource names", g_compute.load(), g_logged.load());
+diff --git a/src/addon/ui_layer.cpp b/src/addon/ui_layer.cpp
+index 60169fd..d546d7a 100644
+--- a/src/addon/ui_layer.cpp
++++ b/src/addon/ui_layer.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/ui_layer.hpp"
+ #include "addon/fourth_pattern.hpp"
+ #include <reshade.hpp>
+@@ -540,6 +541,7 @@ void on_bind(command_list* cmd, uint32_t n, const resource_view* rtvs, resource_
+ }
+ // (what is kept over frames goes with the texture: its handle may be another texture's later)
+ void on_destroy_resource(device*, resource r) {
++    if (fw::process_exiting.load()) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     g_multi.erase(r.handle); g_inverted_seen.erase(r.handle); g_inverted_draws.erase(r.handle); g_inverted_state.erase(r.handle);
+ }
+@@ -584,6 +586,7 @@ void on_init_pipeline(device* dev, pipeline_layout, uint32_t count, const pipeli
+         }
+ }
+ void on_destroy_pipeline(device* dev, pipeline p) {
++    if (fw::process_exiting.load()) return;
+     if (!dev || (dev->get_api() != device_api::d3d11 && dev->get_api() != device_api::d3d12)) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     g_blend.erase(p.handle);
+@@ -850,6 +853,7 @@ void drawn(command_list* cmd) {
+ bool on_draw(command_list* cmd, uint32_t, uint32_t, uint32_t, uint32_t) { if (tracking()) drawn(cmd); return false; }
+ bool on_draw_indexed(command_list* cmd, uint32_t, uint32_t, uint32_t, int32_t, uint32_t) { if (tracking()) drawn(cmd); return false; }
+ void on_reset(command_list* cmd) {
++    if (fw::process_exiting.load()) return;
+     if (!cmd) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     g_states.erase(cmd->get_native());
+diff --git a/src/addon/ui_probe.cpp b/src/addon/ui_probe.cpp
+index 6cdffa8..a561ffd 100644
+--- a/src/addon/ui_probe.cpp
++++ b/src/addon/ui_probe.cpp
+@@ -1,3 +1,4 @@
++#include "addon/fault_log.hpp"
+ #include "addon/ui_probe.hpp"
+ #include <reshade.hpp>
+ #include <windows.h>
+@@ -142,6 +143,7 @@ void on_barrier(command_list* cmd, uint32_t n, const resource* resources, const
+     }
+ }
+ void on_reset(command_list* cmd) {
++    if (fw::process_exiting.load()) return;
+     if (!recording_frame() || !cmd) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     const auto it = g_lists.find(list_key(cmd));
+@@ -169,6 +171,7 @@ void on_init_pipeline(device*, pipeline_layout, uint32_t count_, const pipeline_
+         }
+ }
+ void on_destroy_pipeline(device*, pipeline p) {
++    if (fw::process_exiting.load()) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+     g_blend.erase(p.handle);
+ }

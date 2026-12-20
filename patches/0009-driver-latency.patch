@@ -1,0 +1,195 @@
+From 145e8104029f3a8d2bba5af9b0b7b18d059b8263 Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 02:19:46 -0400
+Subject: [PATCH] Offer a session-only NVAPI request when CS2 leaves low
+ latency off
+
+---
+ src/addon/addon.cpp     | 13 +++++++--
+ src/addon/frame_cap.cpp | 64 +++++++++++++++++++++++++++++++++++++----
+ src/addon/frame_cap.hpp |  5 +++-
+ 3 files changed, 73 insertions(+), 9 deletions(-)
+
+diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
+index 18c5d4e..a403061 100644
+--- a/src/addon/addon.cpp
++++ b/src/addon/addon.cpp
+@@ -1092,7 +1092,7 @@ void on_finish_present(command_queue* queue, swapchain* chain) {
+     const bool frame_presented = g_frame_presented.exchange(false, std::memory_order_acq_rel);
+     if (queue && game_chain && frame_presented && g_producer && g_producer->shared()) {
+         auto* sh = g_producer->shared();
+-        fw::frame_cap_after_present(queue, sh->settings.frame_cap != 0 && sh->settings.enabled != 0, g_producer->generation_active());
++        fw::frame_cap_after_present(queue, sh->settings.frame_cap != 0 && sh->settings.enabled != 0, g_producer->generation_active(), sh->settings.enabled != 0);
+         const fw::FrameCapStatus cap = fw::frame_cap_status();
+         sh->hooks.cap_active = cap.active; sh->hooks.cap_reflex = cap.reflex; sh->hooks.cap_gpu_bound = cap.gpu_bound;
+         sh->hooks.cap_fps = cap.cap_fps; sh->hooks.cap_game_fps = cap.game_fps;
+@@ -1532,7 +1532,7 @@ void draw_overlay(effect_runtime*) {
+             const fw::FrameCapStatus st = fw::frame_cap_status();
+             ImGui::SameLine();
+             if (st.reflex)
+-                ImGui::TextDisabled("(off: the game's Reflex is on)");
++                ImGui::TextDisabled("(off: NVIDIA driver low latency is on)");
+             else if (st.gpu_bound)
+                 ImGui::TextDisabled("(the GPU is the limit: one frame queued at most | game %.1f fps, GPU done %.1f ms after present)",
+                                     st.game_fps, st.present_to_done_ms);
+@@ -1557,6 +1557,15 @@ void draw_overlay(effect_runtime*) {
+     }
+
+     if (ImGui::CollapsingHeader("Warp", ImGuiTreeNodeFlags_DefaultOpen)) {
++        const auto driver = fw::frame_cap_status();
++        bool request = fw::request_low_latency.load();
++        if (ImGui::Checkbox("Request NVIDIA low latency (DX11, this session)", &request))
++            fw::request_low_latency.store(request);
++        hint("Only on an idle pacing configuration. Does not enable the game's Reflex integration or Boost.");
++        ImGui::TextDisabled("Driver low latency: %s | Reflex Sleep: %s%s",
++            !driver.nv_known ? "unknown" : driver.reflex ? "on" : "off",
++            !driver.nv_known ? "unknown" : driver.game_sleep ? "observed" : "not observed",
++            driver.requested ? " (XPAR request)" : "");
+         static const char* const kEngines[] = {"NVIDIA Latewarp", "XPAR (default)"};
+         // NVIDIA Latewarp is optional: only selectable once the presenter reports it ready.
+         const bool latewarp = sh.presenter.latewarp == 2;
+diff --git a/src/addon/frame_cap.cpp b/src/addon/frame_cap.cpp
+index 0ae1664..0c461d6 100644
+--- a/src/addon/frame_cap.cpp
++++ b/src/addon/frame_cap.cpp
+@@ -31,7 +31,9 @@ double qpc_frequency() { static const double f = [] { LARGE_INTEGER q; QueryPerf
+ struct SleepStatusParams {
+     std::uint32_t version;
+     std::uint8_t low_latency_mode;
+-    std::uint8_t rest[507];
++    std::uint8_t flags[3];
++    std::uint32_t interval;
++    std::uint8_t game_sleep, rest[499];
+ };
+ using QueryInterfaceFn = void* (*)(std::uint32_t);
+ using InitializeFn = int (*)();
+@@ -59,11 +61,37 @@ void log_reflex(int result, bool on) {
+     if (key == g_reflex_logged) return;
+     g_reflex_logged = key;
+     char text[160];
+-    std::snprintf(text, sizeof(text), "XPAR frame cap: the game's NVIDIA Reflex is %s (NVAPI sleep status: %d)", on ? "on - the cap stands aside" : "off", result);
++    std::snprintf(text, sizeof(text), "XPAR frame cap: NVIDIA driver low latency is %s (NVAPI sleep status: %d)", on ? "on - the cap stands aside" : "off", result);
+     fw::diag_log(reshade::log::level::info, text);
+ }
+
+-bool reflex_on_logged(IUnknown* device) {
++// NV_SET_SLEEP_MODE_PARAMS_V1 (nvapi.h). Session-only, no boost or extra Sleep call.
++struct ModeV1 {
++    std::uint32_t version;
++    std::uint8_t enabled, boost, pad[2];
++    std::uint32_t interval;
++    std::uint8_t markers, min_queue, reserved[30];
++};
++static_assert(sizeof(ModeV1) == 44 && sizeof(SleepStatusParams) == 512);
++bool owned = false, attempted = false, known = false, game_sleep = false;
++
++bool set_mode(IUnknown* device, bool enable) {
++    using SetMode = int (*)(IUnknown*, ModeV1*);
++    const auto query = reinterpret_cast<QueryInterfaceFn>(GetProcAddress(GetModuleHandleW(L"nvapi64.dll"), "nvapi_QueryInterface"));
++    const auto set = query ? reinterpret_cast<SetMode>(query(0xAC1CA9E0)) : nullptr;
++    if (!set) return false;
++    ModeV1 mode{};
++    mode.version = sizeof(mode) | (1u << 16);
++    mode.enabled = enable;
++    const int result = set(device, &mode);
++    char text[128];
++    std::snprintf(text, sizeof(text), "WarpStrike NVAPI low latency request %d, result %d", int(enable), result);
++    fw::diag_log(reshade::log::level::info, text);
++    return result == 0;
++}
++
++bool reflex_on_logged(IUnknown* device, bool request) {
++    known = game_sleep = false;
+     const GetSleepStatusFn fn = sleep_status_fn();
+     if (!fn || !device) { log_reflex(-1000, false); return false; }
+     static std::uint32_t size = 0;  // the accepted size, once found
+@@ -85,7 +113,26 @@ bool reflex_on_logged(IUnknown* device) {
+             fw::diag_log(reshade::log::level::info, text);
+         }
+     }
+-    const bool on = result == 0 && p.low_latency_mode != 0;
++    if (!request) attempted = false;
++    if (result == 0 && size == 136) {
++        // Leave game-managed pacing alone. An external change cancels our ownership.
++        if (p.game_sleep || p.interval || !p.low_latency_mode) owned = false;
++        const bool was_owned = owned;
++        if (request && !attempted && !p.game_sleep && !p.interval && !p.low_latency_mode) {
++            attempted = true;
++            owned = set_mode(device, true);
++        } else if (!request && owned && set_mode(device, false)) {
++            owned = false;
++        }
++        if (was_owned != owned) {
++            p = {};
++            p.version = size | (1u << 16);
++            result = fn(device, &p);
++        }
++        game_sleep = result == 0 && p.game_sleep;
++    }
++    known = result == 0;
++    const bool on = known && p.low_latency_mode != 0;
+     log_reflex(result, on);
+     return on;
+ }
+@@ -177,6 +224,8 @@ struct Cap {
+ } g;
+
+ void release_queue() {
++    if (owned && g.context11 && g.device) reflex_on_logged(g.device, false);
++    owned = attempted = false;
+     if (g.waiter) { g.waiter->stop = true; SetEvent(g.waiter->wake); g.waiter.reset(); }
+     g.queue12.Reset(); g.context11.Reset();
+     g.native = nullptr; g.device = nullptr; g.failed = false;
+@@ -366,7 +415,7 @@ void control(bool capping) {
+
+ }  // namespace
+
+-void frame_cap_after_present(command_queue* queue, bool enabled, bool generation) {
++void frame_cap_after_present(command_queue* queue, bool enabled, bool generation, bool xpar) {
+     if (!queue || !ensure_fence(queue)) return;
+     const std::int64_t now = qpc();
+     const std::uint64_t v = ++g.next;
+@@ -385,12 +434,15 @@ void frame_cap_after_present(command_queue* queue, bool enabled, bool generation
+
+     // (the game's Reflex, checked twice a second: it may be switched in the game's menu)
+     if (now - g.reflex_checked > static_cast<std::int64_t>(0.5 * qpc_frequency())) {
+-        g.reflex = reflex_on_logged(g.device);
++        g.reflex = reflex_on_logged(g.device, xpar && !generation && g.context11 && request_low_latency.load());
+         g.reflex_checked = now;
+         if (g.reflex) g.reflex_off_since = 0;
+         else if (!g.reflex_off_since) g.reflex_off_since = now;
+         std::lock_guard<std::mutex> lock(g.status_mutex);
+         g.status.reflex = g.reflex;
++        g.status.nv_known = known;
++        g.status.game_sleep = game_sleep;
++        g.status.requested = owned;
+         if (g.reflex || !enabled || generation) g.status.active = false;
+     }
+     // (Reflex off for 5 s first: a game switches it on a few seconds after its first frames)
+diff --git a/src/addon/frame_cap.hpp b/src/addon/frame_cap.hpp
+index ec345ad..7486201 100644
+--- a/src/addon/frame_cap.hpp
++++ b/src/addon/frame_cap.hpp
+@@ -6,10 +6,13 @@
+
+ #include <reshade.hpp>
+ #include <cstdint>
++#include <atomic>
+
+ namespace fw {
+
++inline std::atomic_bool request_low_latency{false};
+ struct FrameCapStatus {
++    bool nv_known = false, game_sleep = false, requested = false;
+     bool active = false;      // capping now (on, frames measured, no frame generation, no Reflex)
+     bool reflex = false;      // the game's NVIDIA Reflex low-latency mode is on (the cap stands aside)
+     bool gpu_bound = false;   // the cap stands aside: frames queued although it held the game back (the GPU is the limit)
+@@ -24,7 +27,7 @@ struct FrameCapStatus {
+ // After every present of the game's swapchain (ReShade's finish_present). enabled: the option (and reprojection on);
+ // generation: the game's frame generation is presenting (never capped: its presents are not the game's frames).
+ // Never capped either while the game's own NVIDIA Reflex is on (it does the same).
+-void frame_cap_after_present(reshade::api::command_queue* queue, bool enabled, bool generation);
++void frame_cap_after_present(reshade::api::command_queue* queue, bool enabled, bool generation, bool xpar);
+ FrameCapStatus frame_cap_status();
+ // Present ceiling (always on, after every present of the game's swapchain): a game presenting faster than twice the
+ // refresh rate of the monitor its window is on - an uncapped menu, splash or loading screen, well over a thousand

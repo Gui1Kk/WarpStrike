@@ -1,0 +1,141 @@
+From 98407bafa7391e163e39b2197de4fc6961755e72 Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 02:19:43 -0400
+Subject: [PATCH] Offer stable pending DX11 HUD pairs when CS2 exposes no final
+ transfer
+
+---
+ src/addon/addon.cpp    |  5 ++++-
+ src/addon/producer.cpp |  5 +++++
+ src/addon/ui_layer.cpp | 25 ++++++++++++++++++++-----
+ src/addon/ui_layer.hpp |  2 +-
+ 4 files changed, 30 insertions(+), 7 deletions(-)
+
+diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
+index da25dbb..9d12788 100644
+--- a/src/addon/addon.cpp
++++ b/src/addon/addon.cpp
+@@ -1034,7 +1034,10 @@ void on_present(command_queue* queue, swapchain* chain, const rect*, const rect*
+             fw::ui_layer::set_on(track);
+             g_xpar_on.store(track, std::memory_order_release);
+         }
+-        fw::ui_layer::on_present(chain);
++        const auto pending = fw::ui_layer::on_present(chain);
++        if (pending && track && !g_producer->shared()->overlay_open && !g_producer->generation_active() &&
++            fw::hud_layers_on(g_producer->shared()->settings))
++            g_producer->on_hud_before_d3d11(reinterpret_cast<ID3D11Resource*>(pending), 5, nullptr);
+         {
+             const auto& sh = *g_producer->shared();
+             // (paused too while the game's frame generation hands the frames over - generation_active, the presents' own test:
+diff --git a/src/addon/producer.cpp b/src/addon/producer.cpp
+index 350c3ef..75d10de 100644
+--- a/src/addon/producer.cpp
++++ b/src/addon/producer.cpp
+@@ -1188,6 +1188,11 @@ RWTexture2D<unorm float> cover : register(u0);
+ )";
+ void Producer::on_hud_before_d3d11(ID3D11Resource* picture, std::uint32_t kind, ID3D11DeviceContext* context) {
+     std::lock_guard lock(mutex_);
++    if (kind == 5) {  // Present fallback: compare identity only, use the held texture in d3d11_cover.
++        if (ready() && d11_ && d11_before_taken_ && d11_before_ && picture && d11_picture_.Get() == picture)
++            d11_confirmed_ = true;
++        return;
++    }
+     if (!ready() || !d11_ || !context) return;
+     if (kind == 1) {  // (no HUD this frame; a copy taken this frame comes first)
+         if (!d11_before_taken_) d11_none_ = true;
+diff --git a/src/addon/ui_layer.cpp b/src/addon/ui_layer.cpp
+index d546d7a..64d5d2f 100644
+--- a/src/addon/ui_layer.cpp
++++ b/src/addon/ui_layer.cpp
+@@ -59,11 +59,13 @@ std::unordered_set<std::uint64_t> g_given_up;
+ // panel: the layer taken on every frame, 0 handed over). A copy onto the back buffer from the picture the copy was taken
+ // from confirms it, as such a draw does. On unless HudCopyConfirm=0 in ReShade.ini [FrameWarp]. Tallies for the diagnostics
+ // log every 600 presents tell which way the game goes.
++bool g_present_confirm = true;
++unsigned g_single_frames = 0;
+ bool g_copy_confirm_on = true, g_copy_confirm_logged = false;
+ std::atomic<std::uint32_t> g_copy_confirmed_total{0};
+ struct Tally11 {
+     std::uint32_t presents = 0, taken = 0, second = 0, given_up = 0, draw_confirmed = 0, draw_not_read = 0, copy_from_taken = 0,
+-                  copy_confirmed = 0, copy_other = 0, copy_none = 0, open_at_present = 0, final_layer = 0;
++                  copy_confirmed = 0, copy_other = 0, copy_none = 0, open_at_present = 0, offered = 0, final_layer = 0;
+ };
+ Tally11 g_t11;
+ std::vector<std::uint64_t> g_back_buffers;
+@@ -874,6 +876,8 @@ void init(std::function<void(std::uint64_t, std::uint32_t, std::uint64_t, bool)>
+     {
+         char value[8]{};
+         size_t size = sizeof(value);
++        g_present_confirm = !(reshade::get_config_value(nullptr, "FrameWarp", "HudPresentConfirm", value, &size) && value[0] == '0');
++        size = sizeof(value);
+         g_copy_confirm_on = !(reshade::get_config_value(nullptr, "FrameWarp", "HudCopyConfirm", value, &size) && value[0] == '0');
+         reshade::log::message(reshade::log::level::info, g_copy_confirm_on ? "WarpStrike HUD copy confirm: on" : "WarpStrike HUD copy confirm: off (HudCopyConfirm=0)");
+     }
+@@ -900,6 +904,7 @@ static void forget_locked() {
+     g_with_depth.clear(); g_order = 0; g_taken = false; g_end_pending = false; g_pending_presents = 0;
+     g_states.clear(); g_last_state.clear(); g_finals.clear(); g_rt_bound.clear();
+     g_logged = 0; g_logged_finals = 0; g_logged_before = 0;
++    g_single_frames = 0;
+     g_copy_confirm_logged = false;
+ }
+
+@@ -948,8 +953,9 @@ void shutdown() {
+     g_take_hudless_vk = nullptr;
+ }
+
+-void on_present(swapchain* chain) {
+-    if (!chain) return;
++std::uint64_t on_present(swapchain* chain) {
++    if (!chain) return 0;
++    std::uint64_t pending = 0;
+     device* dev = chain->get_device();
+     std::lock_guard<std::mutex> lock(g_mutex);
+     // (the back buffers' size looked up only when they change - a new swapchain)
+@@ -966,6 +972,14 @@ void on_present(swapchain* chain) {
+         }
+     }
+     if (g_api == device_api::d3d11) {
++        // Some D3D11 paths never expose the last transfer. Only offer an uncontested
++        // before/after pair after three consecutive frames on this swap chain.
++        if (!same || !g_present_confirm || !g_took || g_third_frame || !g_given_up.empty()) g_single_frames = 0;
++        else if (++g_single_frames >= 3) {
++            g_single_frames = 3;
++            pending = g_took;
++            ++g_t11.offered;
++        }
+         if (g_took) ++g_t11.open_at_present;  // (a copy taken, neither drawn nor copied onto the back buffer since)
+         if (++g_t11.presents >= 600) {
+             if (g_t11.taken || g_t11.final_layer) {
+@@ -974,10 +988,10 @@ void on_present(swapchain* chain) {
+                               "WarpStrike HUD (Direct3D 11) over %u presents: copies before the HUD %u (second pictures %u, given up %u); "
+                               "confirmed by a draw onto the back buffer %u, back-buffer draws not reading it %u; copies onto the back "
+                               "buffer from it %u (confirmed %u, HudCopyConfirm %s), from other pictures %u, empty-HUD frames %u; still open "
+-                              "at the present %u; HUD layers read by the final draw %u",
++                              "at the present %u (offered %u); HUD layers read by the final draw %u",
+                               g_t11.presents, g_t11.taken, g_t11.second, g_t11.given_up, g_t11.draw_confirmed, g_t11.draw_not_read,
+                               g_t11.copy_from_taken, g_t11.copy_confirmed, g_copy_confirm_on ? "on" : "off", g_t11.copy_other,
+-                              g_t11.copy_none, g_t11.open_at_present, g_t11.final_layer);
++                              g_t11.copy_none, g_t11.open_at_present, g_t11.offered, g_t11.final_layer);
+                 fw::diag_log(reshade::log::level::info, text);
+             }
+             g_t11 = Tally11{};
+@@ -1038,5 +1052,6 @@ void on_present(swapchain* chain) {
+         g_taken = false;
+     }
+     g_triggered = false;
++    return pending;
+ }
+ }  // namespace fw::ui_layer
+diff --git a/src/addon/ui_layer.hpp b/src/addon/ui_layer.hpp
+index 7474a3c..4e9a699 100644
+--- a/src/addon/ui_layer.hpp
++++ b/src/addon/ui_layer.hpp
+@@ -41,7 +41,7 @@ void init(std::function<void(std::uint64_t, std::uint32_t, std::uint64_t, bool)>
+           std::function<void(std::uint64_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint64_t)> take_hudless_vk);
+ void shutdown();
+ // Every present of the game's swapchain: its back buffers and size; one frame ends.
+-void on_present(reshade::api::swapchain* chain);
++std::uint64_t on_present(reshade::api::swapchain* chain);
+ // Relearn (the panel's, or the test bench's): everything learned about how the game draws its HUD forgotten - the patterns seen,
+ // the final pictures, the layers known over frames - as on a fresh start (user 2026-11-26: "relearn button should make xpar forget
+ // everything as if it was a fresh start"; a game draws its HUD one way, so nothing is forgotten on its own).
