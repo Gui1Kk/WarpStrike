@@ -48,16 +48,26 @@ if ($Purge) {
     Write-Warn 'Review the list. Back up personal settings and effects before confirming.'
     foreach ($item in $items) { Write-Host (Join-Path $root $item.Relative) }
     if ($parked) { Write-Host "$store\inventory.txt" }
-    if ($Preview) { return }
+    # FrameWarp output_effects.cpp creates a second ReShade instance for the presenter.
+    # Its DLL must match the receipt-verified loader in this inventory (active or parked).
+    $loader = $items | Where-Object Relative -eq 'game\bin\win64\dxgi.dll'
+    $prefix = 'game\bin\win64\FrameWarp\'
     foreach ($entry in $items) {
         if ($entry.Hash -eq 'DIR') { continue }
         $path = Join-Path $root $entry.Relative
         if ((Get-Item -LiteralPath $path -Force).IsReadOnly) { throw "Review read-only file: $path" }
-        if ($entry.Relative -match '^game\\bin\\win64\\FrameWarp\\' -and
-            $entry.Relative -notmatch '\\(FrameWarpPresenter\.exe|profiles\\(cs2|default)\.txt|(?:logs|captures|recordings|shadercache)\\.+)$') {
+        if (!$entry.Relative.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $name = $entry.Relative.Substring($prefix.Length)
+        if ($name -eq 'ReShade64.dll') {
+            if ($entry.Hash -ne $loader.Hash) { throw "Presenter DLL differs from verified ReShade loader: $path" }
+            continue
+        }
+        if ($name -in 'FrameWarpPresenter.exe','ReShade.ini','ReShadePreset.ini','ReShade.log') { continue }
+        if ($name -notmatch '^(profiles\\(cs2|default)\.txt|(?:logs|captures|recordings|shadercache)\\.+)$') {
             throw "Unexpected FrameWarp file. Preserve it separately before purge: $path"
         }
     }
+    if ($Preview) { return }
     if ((Read-Host 'Type PURGE to permanently delete the listed installation') -cne 'PURGE') {
         Write-Host 'Nothing changed.'
         return

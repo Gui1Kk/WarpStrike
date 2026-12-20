@@ -1,6 +1,9 @@
 # All fixtures and the copy of the scripts live under a fresh temporary directory.
 $ErrorActionPreference = 'Stop'
 $root = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))).FullName
+$oldLocal = $env:LOCALAPPDATA
+try {
+$env:LOCALAPPDATA = "$root\mock-local"
 $game = "$root\mock game"
 $bin = "$game\game\bin\win64"
 $cfg = "$game\game\csgo\cfg\warpstrike_test.cfg"
@@ -15,7 +18,16 @@ Add-Content "$root\scripts\common.ps1" -Value '','function Test-IsReShade { retu
 $reply = 'NO'
 function Read-Host { $reply }
 function Expect-Stop($Action,$Reason) {
-    try { & $Action } catch { if ($_.Exception.Message -match $Reason) { return }; throw }
+    # install-cs2 reports failures through Write-Host and exit 1. Other scripts throw.
+    $savedExit = $global:LASTEXITCODE
+    try {
+        $global:LASTEXITCODE = 0
+        $messages = & $Action 6>&1
+        if ($global:LASTEXITCODE -eq 1 -and "$messages" -match $Reason) { return }
+    } catch {
+        if ($_.Exception.Message -match $Reason) { return }
+        throw
+    } finally { $global:LASTEXITCODE = $savedExit }
     throw "Missing rejection: $Reason"
 }
 $keep = @("$bin\cs2.exe","$bin\dxgi.dll","$bin\ReShade.ini","$bin\ReShadePreset.ini",
@@ -77,7 +89,21 @@ foreach ($state in 'active','parked') {
                     'ReShadeCache\x.bin','reshade-shaders\Shaders\effect.fx','other.ini') {
         Set-Content -LiteralPath "$b\$p" -Value 'mock'
     }
-    & $install @argsForTest -FrameWarpDir $source -AcceptRisk
+    Push-Location -LiteralPath $root
+    try {
+        & $install @argsForTest -FrameWarpDir '.\release' -AcceptRisk -NoReShadeDownload
+    } finally { Pop-Location }
+    foreach ($leaf in 'ReShade.ini','ReShadePreset.ini','ReShade.log') {
+        Set-Content -LiteralPath "$b\FrameWarp\$leaf" -Value 'presenter'
+    }
+    $dll = "$b\FrameWarp\ReShade64.dll"
+    Set-Content -LiteralPath $dll -Value 'foreign'
+    Expect-Stop { & $remove @argsForTest -Purge -Preview } 'Presenter DLL differs'
+    Copy-Item -LiteralPath "$b\dxgi.dll" -Destination $dll -Force
+    Set-Content -LiteralPath "$b\FrameWarp\ReShade-personal.ini" -Value 'personal'
+    Expect-Stop { & $remove @argsForTest -Purge } 'Unexpected FrameWarp file'
+    if (!(Test-Path -LiteralPath $dll)) { throw 'Partial deletion on rejection' }
+    Move-Item -LiteralPath "$b\FrameWarp\ReShade-personal.ini" -Destination "$root\$state-personal.ini"
     if ($state -eq 'parked') {
         & $toggle @argsForTest -Off
         & $toggle @argsForTest -Status
@@ -93,3 +119,4 @@ foreach ($state in 'active','parked') {
         !(Test-Path "$b\other.ini") -or @(Get-ChildItem -Force "$root\local-state").Count) { throw 'Purge failed' }
 }
 'Removal checks passed'
+} finally { $env:LOCALAPPDATA = $oldLocal }
