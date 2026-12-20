@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\build.ps1            # Release build
 #   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Clean     # wipe the build folder first
 #   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test      # also run FrameWarp's unit tests
-#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test -NoGpu   # CI: skip GPU tests
+#   powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Test -NoGpu   # skip the GPU tests (a machine without a GPU)
 #
 # Needs: Git, CMake 3.24+, Visual Studio 2022 with "Desktop development with C++" (MSVC x64).
 # Steps:
@@ -15,7 +15,7 @@
 param(
     [switch]$Clean,
     [switch]$Test,
-    [switch]$NoGpu,     # with -Test: skip the tests that need a real GPU (for CI runners)
+    [switch]$NoGpu,     # with -Test: skip the tests that need a real GPU
     [string]$Generator = "Visual Studio 17 2022"
 )
 $ErrorActionPreference = "Stop"
