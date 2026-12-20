@@ -50,7 +50,12 @@ Path A uses the stock release. Path B applies repository patches. Check for exis
 
 ## 2A. Prebuilt FrameWarp (fastest)
 
-1. Download `FrameWarp-2.5.0.zip` from https://github.com/xPoiler/Reshade-Asynchronous-Reprojection/releases and extract it, for example to `C:\WarpStrike\FrameWarp-2.5.0`.
+1. Download `FrameWarp-2.5.0.zip` from https://github.com/xPoiler/Reshade-Asynchronous-Reprojection/releases and extract it, for example to `C:\WarpStrike\FrameWarp-2.5.0`. In PowerShell (the hash is the one this zip had on 2026-12-20; if it differs, stop and check the release page):
+   ```powershell
+   Invoke-WebRequest https://github.com/xPoiler/Reshade-Asynchronous-Reprojection/releases/download/v2.5.0/FrameWarp-2.5.0.zip -OutFile "$env:TEMP\FrameWarp-2.5.0.zip"
+   (Get-FileHash "$env:TEMP\FrameWarp-2.5.0.zip").Hash   # F65FAB72E46B8438E191CC8DF040873D06663C0CDE32F96FFF4A774C88EF2056
+   Expand-Archive "$env:TEMP\FrameWarp-2.5.0.zip" C:\WarpStrike -Force
+   ```
 2. Clone WarpStrike:
    ```powershell
    git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo

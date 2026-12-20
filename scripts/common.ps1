@@ -77,13 +77,15 @@ function Get-CS2LaunchOptions([string]$SteamPath) {
     foreach ($user in (Get-ChildItem -Directory $userdata -ErrorAction SilentlyContinue)) {
         $cfg = Join-Path $user.FullName "config\localconfig.vdf"
         if (-not (Test-Path $cfg)) { continue }
-        $text = Get-Content -Raw $cfg
+        $text = Get-Content -Raw -LiteralPath $cfg -Encoding UTF8
+        $persona = [regex]::Match($text, '"PersonaName"\s+"([^"]*)"')
+        $name = if ($persona.Success) { $persona.Groups[1].Value } else { "" }
         # The app's block starts with "730" followed by "{". Look for LaunchOptions inside its first few KB.
         foreach ($m in [regex]::Matches($text, '"730"\s*\{')) {
             $chunk = $text.Substring($m.Index, [Math]::Min(4096, $text.Length - $m.Index))
             $lo = [regex]::Match($chunk, '"LaunchOptions"\s+"([^"]*)"')
             if ($lo.Success) {
-                $result += [pscustomobject]@{ User = $user.Name; LaunchOptions = $lo.Groups[1].Value }
+                $result += [pscustomobject]@{ User = $user.Name; Name = $name; LaunchOptions = $lo.Groups[1].Value }
                 break
             }
         }

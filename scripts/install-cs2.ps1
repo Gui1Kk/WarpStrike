@@ -136,16 +136,42 @@ $opts = @(Get-CS2LaunchOptions $SteamPath)
 if ($opts.Count -eq 0) {
     Write-Warn "Couldn't read CS2's launch options. Make sure they include -insecure -dev before starting the game."
 } else {
+    # One line per Steam account on this PC. Only the test account needs these options;
+    # the others must simply never start CS2 while WarpStrike is installed.
     foreach ($o in $opts) {
-        $hasInsecure = $o.LaunchOptions -match '(^|\s)-insecure(\s|$)'
-        $hasDev = $o.LaunchOptions -match '(^|\s)-dev(\s|$)'
-        if ($hasInsecure -and $hasDev) { Write-Ok "Both launch options found." }
-        else { Write-Warn "Launch options incomplete. Add both before starting CS2 with ReShade." }
-        if ($o.LaunchOptions -notmatch '(^|\s)-windowed(\s|$)' -or $o.LaunchOptions -notmatch '(^|\s)-noborder(\s|$)') {
-            Write-Warn "Check Fullscreen Windowed in Video settings or add -windowed -noborder."
+        $who = if ($o.Name) { "Steam account '$($o.Name)' ($($o.User))" } else { "Steam account $($o.User)" }
+        $shown = if ($o.LaunchOptions.Trim()) { $o.LaunchOptions.Trim() } else { "(none)" }
+        $lacking = @('-insecure','-dev','-windowed','-noborder' | Where-Object { $o.LaunchOptions -notmatch "(^|\s)$([regex]::Escape($_))(\s|$)" })
+        if (-not $lacking.Count) { Write-Ok "${who}: $shown" }
+        elseif ($lacking -contains '-insecure' -or $lacking -contains '-dev') {
+            Write-Warn "${who}: $shown  -> missing $($lacking -join ' '). Don't start CS2 on this account while WarpStrike is installed."
+        } else {
+            Write-Warn "${who}: $shown  -> missing $($lacking -join ' ') (or set Fullscreen Windowed in Video settings)."
         }
     }
+    Write-Host "    Use the account that shows OK for testing."
 }
+
+Write-Step "Finding FrameWarp"
+if (-not $FrameWarpDir -and -not (Test-PathQuiet "$repo\upstream\FrameWarp\build\Release\FrameWarp.addon64" -File)) {
+    Stop-WithSteps "No FrameWarp to install: you didn't pass -FrameWarpDir, and this checkout has no build in upstream\FrameWarp\build\Release." @(
+        "Path A, stock FrameWarp 2.5.0 (fastest, no WarpStrike patches): download https://github.com/xPoiler/Reshade-Asynchronous-Reprojection/releases/download/v2.5.0/FrameWarp-2.5.0.zip",
+        "Extract it, for example to C:\WarpStrike\FrameWarp-2.5.0, then run: .\scripts\install-cs2.ps1 -FrameWarpDir C:\WarpStrike\FrameWarp-2.5.0",
+        "Path B, with WarpStrike's patches (needs Visual Studio 2022 with C++ and CMake 3.24+): .\scripts\build.ps1 -CheckTools, then .\scripts\build.ps1, then .\scripts\install-cs2.ps1",
+        "Details: docs\INSTALL.md, steps 2A and 2B. ReShade stays installed; nothing else changed.")
+}
+# Windows' "Extract All" nests the zip's own FrameWarp-x.y.z folder one level deeper: accept that.
+if ($FrameWarpDir -and -not (Test-PathQuiet (Join-Path $FrameWarpDir "FrameWarp.addon64") -File)) {
+    $nested = @(Get-ChildItem -LiteralPath $FrameWarpDir -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-PathQuiet (Join-Path $_.FullName "FrameWarp.addon64") -File })
+    if ($nested.Count -eq 1) { $FrameWarpDir = $nested[0].FullName }
+}
+if ($FrameWarpDir -and -not (Test-PathQuiet (Join-Path $FrameWarpDir "FrameWarp.addon64") -File)) {
+    Stop-WithSteps "No FrameWarp.addon64 in $FrameWarpDir." @(
+        "Pass the folder that holds FrameWarp.addon64, XPAR.addonfx and FrameWarp\FrameWarpPresenter.exe.",
+        "For the 2.5.0 zip that is the FrameWarp-2.5.0 folder inside it.")
+}
+Write-Ok $(if ($FrameWarpDir) { $FrameWarpDir } else { "$repo\upstream\FrameWarp\build\Release" })
 
 Write-Step "Checking destinations"
 $source = if ($FrameWarpDir) { (Resolve-Path -LiteralPath $FrameWarpDir).Path } else { "$repo\upstream\FrameWarp\build\Release" }
