@@ -1,4 +1,4 @@
-# CS2 patches for upstream/FrameWarp, applied in this order by scripts/build.ps1.
-# One file name per line (relative to this folder). Lines starting with # are ignored.
-# The baseline test (install path A) still uses the stock FrameWarp 2.5.0 release; these apply to builds from this repository.
-0001-CS2-no-per-frame-or-per-draw-work-while-XPAR-is-off.patch
+# Applied to FrameWarp 15f6e56 in order.
+0001-d3d11-xpar-off.patch
+0002-msvc-shader-literals.patch
+0003-xpar-smoke.patch

@@ -1,88 +1,71 @@
-From 8ddea99136fc0b802e8c6f0c000a721bfff39590 Mon Sep 17 00:00:00 2001
+From b2ca4a79a622854fdf9b725c38e638d7d9063e5b Mon Sep 17 00:00:00 2001
 From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
-Date: Sat, 19 Dec 2026 19:16:18 +0000
-Subject: [PATCH] CS2: no per-frame or per-draw work while XPAR is off
+Date: Sat, 19 Dec 2026 23:01:02 -0400
+Subject: [PATCH] Reduce D3D11 HUD tracking and presentation work while XPAR is
+ off
 
-While the XPAR checkbox is off, FrameWarp 2.5.0 still copied the back
-buffer and the HUD layers into its shared textures at every Direct3D 11
-present, kept learning the HUD, and its ui_layer hooks took a global mutex
-and did hash lookups on every draw, pipeline bind, render target bind,
-clear, copy and barrier the game made. None of that can be used while
-XPAR is off.
-
-- ui_layer: an atomic switch (set_on) checked first in every per-draw
-  hook. Back on, what was tracked is forgotten, as Relearn does, plus
-  each context's bound targets and pipelines.
-- addon: the switch follows Settings::enabled at every present of the
-  game's swap chain; Direct3D 11 presents copy nothing while it is off and
-  count as presents without a frame, so the presenter shows nothing stale
-  when XPAR comes back; HUD learning is paused; the per-command-list
-  bookkeeping stops.
-- ui_layer: a render pass with several targets no longer allocates a
-  std::vector (a heap allocation per pass); a fixed array of 8 instead.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Adapt Gui1Kk's original patch. Scope the gate to D3D11 and clear cached bindings before publishing the enabled state.
 ---
- src/addon/addon.cpp    | 20 ++++++++++++++++++--
- src/addon/ui_layer.cpp | 33 +++++++++++++++++++++++++--------
- src/addon/ui_layer.hpp |  4 ++++
- 3 files changed, 47 insertions(+), 10 deletions(-)
+ src/addon/addon.cpp    | 20 ++++++++++++++++--
+ src/addon/ui_layer.cpp | 47 +++++++++++++++++++++++++++++++++---------
+ src/addon/ui_layer.hpp |  2 ++
+ 3 files changed, 57 insertions(+), 12 deletions(-)
 
 diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
-index 3392cda..54a060a 100644
+index 3392cda..e5547da 100644
 --- a/src/addon/addon.cpp
 +++ b/src/addon/addon.cpp
 @@ -844,8 +844,10 @@ bool on_tag_copy(command_list* cmd, resource, resource) {
      if (fw::tl_tagging && cmd) fw::tl_tag_list = cmd->get_native();
      return false;
  }
-+// (WarpStrike: XPAR's switch as of the last present of the game's swap chain - while off, nothing is done per command list or per frame)
++// Last observed state of the tracked D3D11 swap chain.
 +std::atomic<bool> g_xpar_on{true};
  void on_execute_command_list(command_queue*, command_list* cmd) {
 -    if (g_producer && cmd) g_producer->on_execute(cmd->get_native());
-+    if (g_producer && cmd && g_xpar_on.load(std::memory_order_relaxed)) g_producer->on_execute(cmd->get_native());
++    if (g_producer && cmd && g_xpar_on.load(std::memory_order_acquire)) g_producer->on_execute(cmd->get_native());
  }
  // (development prototype, dev/PLAN_queue_load_prototype.md - [FrameWarp] QueueLoadMs=2.0, Direct3D 12 games: a dummy compute load
  // on the game's own present queue at each present, calibrated by GPU time stamps to that many ms, toggled live with Ctrl+Shift+L.
-@@ -1022,6 +1024,11 @@ void on_present(command_queue* queue, swapchain* chain, const rect*, const rect*
+@@ -1022,6 +1024,13 @@ void on_present(command_queue* queue, swapchain* chain, const rect*, const rect*
          // (diagnostics: the draws of one game frame, on Ctrl+Shift+D - see ui_probe.hpp)
          fw::ui_probe::on_present(chain, g_producer->shared()->settings.record_diagnostics != 0);
          fw::g_diag = g_producer->shared()->settings.record_diagnostics != 0;  // (the add-on's log lines - see diag.hpp)
-+        {   // (WarpStrike: XPAR off - the per-draw tracking and the per-command-list bookkeeping stop; see ui_layer::set_on)
-+            const bool on = g_producer->shared()->settings.enabled != 0;
-+            g_xpar_on.store(on, std::memory_order_relaxed);
-+            fw::ui_layer::set_on(on);
++        const bool track = chain->get_device()->get_api() != device_api::d3d11 ||
++                           g_producer->shared()->settings.enabled != 0;
++        if (track != g_xpar_on.load(std::memory_order_acquire)) {
++            if (track) g_producer->forget_hud();
++            fw::ui_layer::set_on(track);
++            g_xpar_on.store(track, std::memory_order_release);
 +        }
          fw::ui_layer::on_present(chain);
          {
              const auto& sh = *g_producer->shared();
-@@ -1040,7 +1047,9 @@ void on_present(command_queue* queue, swapchain* chain, const rect*, const rect*
+@@ -1040,7 +1049,9 @@ void on_present(command_queue* queue, swapchain* chain, const rect*, const rect*
                      fw::diag_log(reshade::log::level::info, "XPAR: Relearn - how the game draws its HUD forgotten, found again as on a fresh start");
                  }
              }
 -            fw::hud_learn::on_present(chain, fw::hud_learn_on(sh.settings), g_producer->game_gives_hud() || g_producer->generation_active() || sh.overlay_open != 0,
 +            // (WarpStrike: paused while XPAR is off too - nothing it learns could be used then)
 +            fw::hud_learn::on_present(chain, fw::hud_learn_on(sh.settings),
-+                                      g_producer->game_gives_hud() || g_producer->generation_active() || sh.overlay_open != 0 || !sh.settings.enabled,
++                                      g_producer->game_gives_hud() || g_producer->generation_active() || sh.overlay_open != 0 || !track,
                                        sh.presenter.hud_learn_pick,
                                        sh.presenter.hud_learn_fail, sh.settings.hud_relearn + sh.presenter.bench_relearn,
                                        sh.presents_without_frame < 3);  // (3: as the presenter's "has frames")
-@@ -1106,6 +1115,13 @@ void on_reshade_present(effect_runtime* runtime) {
+@@ -1106,6 +1117,11 @@ void on_reshade_present(effect_runtime* runtime) {
      if (queue->get_device()->get_api() == device_api::d3d11) {
          // The immediate context: the copy, then the fence signal after it (the presenter waits for that).
          if (!g_producer->d3d11()) return;
-+        // (WarpStrike: XPAR off - no copy of the back buffer, the HUD layers or the probes at all; the frame is not handed over, and
-+        // the presenter, which hides itself while off, sees no frame: counted as a present without one, so that it shows nothing
-+        // stale when XPAR is turned back on)
++        // Invalidate the previous frame even for a single disabled present.
 +        if (!g_producer->shared()->settings.enabled) {
-+            InterlockedIncrement(&g_producer->shared()->presents_without_frame);
++            InterlockedExchange(&g_producer->shared()->presents_without_frame, 3);
 +            return;
 +        }
          auto* context = reinterpret_cast<ID3D11DeviceContext*>(queue->get_native());
          const auto token = g_producer->begin_present_d3d11(reinterpret_cast<ID3D11Resource*>(runtime->get_current_back_buffer().handle), context);
          g_producer->finish_present_d3d11(context, token);
 diff --git a/src/addon/ui_layer.cpp b/src/addon/ui_layer.cpp
-index 3e958c0..3a2344b 100644
+index 3e958c0..f2c34a4 100644
 --- a/src/addon/ui_layer.cpp
 +++ b/src/addon/ui_layer.cpp
 @@ -35,6 +35,8 @@ bool g_triggered = false;              // a frame's end was seen since the last
@@ -90,7 +73,7 @@ index 3e958c0..3a2344b 100644
  struct Bound { std::uint64_t res = 0; bool depth = false; };
  std::unordered_map<std::uint64_t, Bound> g_rt;
 +std::atomic<bool> g_on{true};  // (WarpStrike: see set_on)
-+inline bool tracking() { return g_on.load(std::memory_order_relaxed); }
++inline bool tracking() { return g_on.load(std::memory_order_acquire); }
  std::unordered_map<std::uint64_t, std::uint8_t> g_blend, g_bound_blend;
  // Fourth pattern on Direct3D 11 (development key D3D11BackBufferHud - dev/PLAN_d3d11_fourth_pattern.md): the pixel shader bound on
  // each context, each back buffer's steps this frame, and whether the third pattern confirmed a copy of its own this frame
@@ -170,33 +153,49 @@ index 3e958c0..3a2344b 100644
  void on_reset(command_list* cmd) {
      if (!cmd) return;
      std::lock_guard<std::mutex> lock(g_mutex);
-@@ -830,6 +840,13 @@ void forget() {
+@@ -819,8 +829,7 @@ void init(std::function<void(std::uint64_t, std::uint32_t, std::uint64_t, bool)>
+     reshade::register_event<reshade::addon_event::end_render_pass>(on_end_pass);
+     reshade::register_event<reshade::addon_event::reset_command_list>(on_reset);
+ }
+-void forget() {
+-    std::lock_guard<std::mutex> lock(g_mutex);
++static void forget_locked() {
+     g_vk_finished = 0; g_vk_layer_frame = false;
+     g_bb11.clear(); g_third_frame = false; g_overwritten.clear(); g_hud_picture = 0; g_took = 0; g_given_up.clear();
+     g_bb_step.clear(); g_bb_picture_pipeline.clear(); g_bb_seen = false;
+@@ -830,6 +839,24 @@ void forget() {
      g_logged = 0; g_logged_finals = 0; g_logged_before = 0;
  }
- 
-+void set_on(bool on) {
-+    if (g_on.exchange(on, std::memory_order_relaxed) == on || !on) return;
-+    forget();  // (back on: what was seen before the pause is not this frame's)
+
++void forget() {
 +    std::lock_guard<std::mutex> lock(g_mutex);
-+    g_rt.clear(); g_bound_ps.clear(); g_bound_blend.clear();
++    forget_locked();
++}
++
++void set_on(bool on) {
++    if (tracking() == on) return;
++    std::lock_guard<std::mutex> lock(g_mutex);
++    if (on && !tracking()) {
++        forget_locked();
++        g_rt.clear();
++        g_bound_ps.clear();
++        g_bound_blend.clear();
++    }
++    // Publish only after clearing both frame and binding state.
++    g_on.store(on, std::memory_order_release);
 +}
 +
  void shutdown() {
      reshade::unregister_event<reshade::addon_event::reset_command_list>(on_reset);
      reshade::unregister_event<reshade::addon_event::destroy_resource>(on_destroy_resource);
 diff --git a/src/addon/ui_layer.hpp b/src/addon/ui_layer.hpp
-index fe083f8..dffac77 100644
+index fe083f8..d6c81da 100644
 --- a/src/addon/ui_layer.hpp
 +++ b/src/addon/ui_layer.hpp
-@@ -46,4 +46,8 @@ void on_present(reshade::api::swapchain* chain);
+@@ -46,4 +46,6 @@ void on_present(reshade::api::swapchain* chain);
  // the final pictures, the layers known over frames - as on a fresh start (user 2026-11-26: "relearn button should make xpar forget
  // everything as if it was a fresh start"; a game draws its HUD one way, so nothing is forgotten on its own).
  void forget();
-+// (WarpStrike) The per-draw tracking on or off. Off while XPAR is off: every draw, bind, clear, copy and barrier of the game then
-+// costs one relaxed load and a return - no lock, no lookup, no shader resource query. Turned back on, what was tracked is forgotten
-+// (as forget, plus each context's bound targets and pipelines), so nothing seen before the pause is taken for this frame's.
++// Gate draw tracking on D3D11. Resume clears cached bindings before publication.
 +void set_on(bool on);
  }
--- 
-2.43.0
-

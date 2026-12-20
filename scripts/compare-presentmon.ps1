@@ -1,133 +1,132 @@
-# Summarises PresentMon 2.x CSV captures, so the states in docs/PERFORMANCE.md can be compared side by side.
-#
-#   powershell -ExecutionPolicy Bypass -File scripts\compare-presentmon.ps1 -Path captures\*.csv
-#   powershell -ExecutionPolicy Bypass -File scripts\compare-presentmon.ps1 -Path captures\*.csv -Process cs2.exe
-#
-# Name the captures <state>_<run>.csv (s0_1.csv, s0_2.csv, s2_1.csv ...). Each file gives one line per process in it;
-# then each state gives one line with the mean of its runs and the spread (max - min) of the average fps, which is the
-# run-to-run noise the acceptance criteria compare against.
-#
-# The baseline is s2 (WarpStrike installed, XPAR off, ReShade loaded): ReShade has a cost of its own, so WarpStrike is judged
-# as s3 (on) against s2 (off), with ReShade in both. s0 (the clean game) is shown only as a reference for ReShade's own cost.
-# Each state's difference from the baseline is printed last.
-#
-# Frame times come from MsBetweenPresents. "1% low" is the fps of the 99th percentile frame time, "0.1% low" of the 99.9th
-# (the way CapFrameX reports P1 and P0.1). Latency columns are averaged where PresentMon wrote numbers (it writes NA when
-# it can't measure them).
+# PresentMon console CSV. One <state>_<run>.csv per capture.
+# Use -PassThru for full precision. See docs/PERFORMANCE.md.
 param(
     [Parameter(Mandatory = $true)][string[]]$Path,
     [string]$Process,
-    [string]$Baseline = "s2"   # the state the others are compared with (see docs/PERFORMANCE.md)
+    [string]$Baseline = "s2",
+    [switch]$PassThru
 )
 $ErrorActionPreference = "Stop"
 
-function Get-Percentile([double[]]$sorted, [double]$p) {
-    if ($sorted.Count -eq 0) { return [double]::NaN }
-    $i = [Math]::Min($sorted.Count - 1, [Math]::Max(0, [int][Math]::Ceiling($p / 100.0 * $sorted.Count) - 1))
-    return $sorted[$i]
-}
-function Get-Numbers($rows, [string]$column) {
-    $out = New-Object System.Collections.Generic.List[double]
-    foreach ($r in $rows) {
-        $v = $r.$column
-        $d = 0.0
-        if ($v -and [double]::TryParse($v, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { $out.Add($d) }
+function Get-Numbers($Rows, $Column, [switch]$Positive) {
+    $values = New-Object 'System.Collections.Generic.List[double]'
+    foreach ($row in $Rows) {
+        $number = 0.0
+        if ([double]::TryParse($row.$Column, [Globalization.NumberStyles]::Float,
+            [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -and
+            ![double]::IsNaN($number) -and ![double]::IsInfinity($number) -and
+            $number -ge 0 -and (!$Positive -or $number -gt 0)) {
+            $values.Add($number)
+        }
     }
-    return ,$out.ToArray()
+    return ,$values.ToArray()
 }
-function Get-Mean([double[]]$xs) { if ($xs.Count -eq 0) { return [double]::NaN }; return ($xs | Measure-Object -Average).Average }
+function Get-Mean([double[]]$Values) {
+    if (!$Values.Count) { return [double]::NaN }
+    return ($Values | Measure-Object -Average).Average
+}
+function Get-Deviation([double[]]$Values) {
+    if ($Values.Count -lt 2) { return [double]::NaN }
+    $mean = Get-Mean $Values
+    $sum = 0.0
+    foreach ($x in $Values) { $sum += ($x - $mean) * ($x - $mean) }
+    [Math]::Sqrt($sum / ($Values.Count - 1))
+}
+function Get-Percentile($Sorted, [int]$PerThousand) {
+    # Multiply before dividing. rank(999, 1000) must be 999.
+    $rank = [int][Math]::Ceiling(([decimal]$Sorted.Count * $PerThousand) / 1000)
+    $Sorted[$rank - 1]
+}
 
-$files = @()
-foreach ($p in $Path) { $files += @(Get-ChildItem -File -Path $p) }
-if ($files.Count -eq 0) { throw "No CSV files found for: $($Path -join ', ')" }
-
-$results = @()
-foreach ($f in ($files | Sort-Object Name)) {
-    $rows = @(Import-Csv -LiteralPath $f.FullName)
-    if ($rows.Count -eq 0) { continue }
-    $apps = @($rows | Select-Object -ExpandProperty Application -Unique)
-    if ($Process) { $apps = @($apps | Where-Object { $_ -ieq $Process }) }
+$files = @(foreach ($pattern in $Path) { Get-ChildItem -File -Path $pattern })
+if (!$files.Count) { throw "No captures found." }
+$optional = [ordered]@{
+    GpuBusyMs = 'MsGPUBusy'
+    DisplayChgMs = 'MsBetweenDisplayChange'
+    DisplayLatMs = 'DisplayLatency'
+    InputToPhotonMs = 'MsAllInputToPhotonLatency'
+    PCLatencyMs = 'MsPCLatency'
+}
+$runs = @(foreach ($file in $files) {
+    if ($file.BaseName -notmatch '^([^_]+)_(\d+)$') { throw "Expected <state>_<run>.csv: $file" }
+    $state = $Matches[1]
+    $rows = @(Import-Csv -LiteralPath $file.FullName)
+    if (!$rows.Count) { throw "Empty capture: $file" }
+    foreach ($key in 'Application','ProcessID','SwapChainAddress','MsBetweenPresents') {
+        if ($rows[0].PSObject.Properties.Name -notcontains $key) { throw "$file missing $key" }
+    }
+    $apps = @($rows | Where-Object { !$Process -or $_.Application -eq $Process } | Group-Object Application)
+    if (!$apps.Count) { throw "$file missing $Process" }
     foreach ($app in $apps) {
-        $mine = @($rows | Where-Object { $_.Application -eq $app })
-        $ft = Get-Numbers $mine "MsBetweenPresents"
-        if ($ft.Count -lt 2) { continue }
+        $mine = $app.Group
+        $streams = @($mine | Group-Object ProcessID,SwapChainAddress)
+        if (!$app.Name -or $streams.Count -ne 1 -or
+            ($mine | Where-Object { !$_.ProcessID -or !$_.SwapChainAddress } | Select-Object -First 1)) {
+            throw "$file $($app.Name): select exactly one PID and swap chain per application before analysis."
+        }
+        $ft = Get-Numbers $mine MsBetweenPresents -Positive
+        if ($ft.Count -lt 2) { throw "$file $($app.Name): fewer than two valid intervals." }
         $sorted = [double[]]($ft | Sort-Object)
-        $mean = Get-Mean $ft
-        $var = 0.0
-        foreach ($x in $ft) { $var += ($x - $mean) * ($x - $mean) }
-        $modes = ($mine | Group-Object PresentMode | Sort-Object Count -Descending | ForEach-Object { "$($_.Name) $([Math]::Round(100.0 * $_.Count / $mine.Count))%" }) -join "; "
-        $results += [pscustomobject]@{
-            State          = ($f.BaseName -split '_')[0]
-            File           = $f.Name
-            Process        = $app
-            Frames         = $ft.Count
-            AvgFps         = [Math]::Round(1000.0 / $mean, 1)
-            Low1Fps        = [Math]::Round(1000.0 / (Get-Percentile $sorted 99), 1)
-            Low01Fps       = [Math]::Round(1000.0 / (Get-Percentile $sorted 99.9), 1)
-            FrameTimeP99   = [Math]::Round((Get-Percentile $sorted 99), 3)
-            FrameTimeStdev = [Math]::Round([Math]::Sqrt($var / ($ft.Count - 1)), 3)
-            DisplayChgMs   = [Math]::Round((Get-Mean (Get-Numbers $mine "MsBetweenDisplayChange")), 3)
-            DisplayLatMs   = [Math]::Round((Get-Mean (Get-Numbers $mine "DisplayLatency")), 3)
-            InputToPhotonMs = [Math]::Round((Get-Mean (Get-Numbers $mine "MsAllInputToPhotonLatency")), 3)
-            PCLatencyMs    = [Math]::Round((Get-Mean (Get-Numbers $mine "MsPCLatency")), 3)
-            PresentModes   = $modes
+        $p99 = Get-Percentile $sorted 990
+        $bad = $mine.Count - $ft.Count
+        if ($bad) { Write-Warning "$file $($app.Name): rejected $bad invalid present intervals." }
+        $run = [ordered]@{
+            State=$state; File=$file.Name; Process=$app.Name
+            PID=$mine[0].ProcessID; Chain=$mine[0].SwapChainAddress
+            Frames=$ft.Count; Rejected=$bad
+            AvgFps=1000.0 / (Get-Mean $ft)
+            Low1Fps=1000.0 / $p99
+            Low01Fps=1000.0 / (Get-Percentile $sorted 999)
+            FrameTimeP99=$p99; FrameTimeStdev=Get-Deviation $ft
+            PresentModes=($mine | Group-Object PresentMode | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ', '
+        }
+        foreach ($key in $optional.Keys) {
+            $values = Get-Numbers $mine $optional[$key]
+            $run[$key] = Get-Mean $values
+            $run[$key+'Count'] = $values.Count
+            if ($key -eq 'DisplayChgMs') { $run.DisplayChgStdev = Get-Deviation $values }
+        }
+        [pscustomobject]$run
+    }
+})
+$metrics = @('AvgFps','Low1Fps','Low01Fps','FrameTimeP99','FrameTimeStdev','DisplayChgStdev') + @($optional.Keys)
+$states = @(foreach ($group in ($runs | Group-Object State,Process)) {
+    $r = $group.Group
+    if (@($r.File | Sort-Object -Unique).Count -ne $r.Count) { throw "Duplicate capture in $($group.Name)" }
+    if ($r.Count -lt 3) { Write-Warning "$($group.Name): fewer than three runs. Inconclusive." }
+    $s = [ordered]@{State=$r[0].State; Process=$r[0].Process; Runs=$r.Count}
+    foreach ($key in $metrics) {
+        $valid = @($r | ForEach-Object { $_.$key } | Where-Object { ![double]::IsNaN($_) })
+        $s[$key] = Get-Mean $valid
+        $s[$key+'Runs'] = $valid.Count
+        if ($key -in 'AvgFps','Low1Fps') {
+            $range = $valid | Measure-Object -Minimum -Maximum
+            $s[$key+'SpreadFps'] = if ($valid.Count -gt 1) { $range.Maximum - $range.Minimum } else { [double]::NaN }
         }
     }
-}
-if ($results.Count -eq 0) { throw "No usable frames (MsBetweenPresents) in the files given." }
-
-Write-Host ""
-Write-Host "Per capture" -ForegroundColor Cyan
-$results | Format-Table File, Process, Frames, AvgFps, Low1Fps, Low01Fps, FrameTimeP99, FrameTimeStdev, DisplayChgMs, DisplayLatMs, InputToPhotonMs, PCLatencyMs -AutoSize | Out-String -Width 400 | Write-Host
-$results | Format-Table File, Process, PresentModes -AutoSize | Out-String -Width 400 | Write-Host
-
-Write-Host "Per state (mean of runs; AvgFpsSpread = max - min of the runs' average fps)" -ForegroundColor Cyan
-$states = foreach ($g in ($results | Group-Object State, Process)) {
-    $r = @($g.Group)
-    $avg = @($r | ForEach-Object { $_.AvgFps })
-    [pscustomobject]@{
-        State          = $r[0].State
-        Process        = $r[0].Process
-        Runs           = $r.Count
-        AvgFps         = [Math]::Round((Get-Mean $avg), 1)
-        AvgFpsSpread   = [Math]::Round((($avg | Measure-Object -Maximum).Maximum - ($avg | Measure-Object -Minimum).Minimum), 1)
-        Low1Fps        = [Math]::Round((Get-Mean @($r | ForEach-Object { $_.Low1Fps })), 1)
-        Low01Fps       = [Math]::Round((Get-Mean @($r | ForEach-Object { $_.Low01Fps })), 1)
-        FrameTimeP99   = [Math]::Round((Get-Mean @($r | ForEach-Object { $_.FrameTimeP99 })), 3)
-        FrameTimeStdev = [Math]::Round((Get-Mean @($r | ForEach-Object { $_.FrameTimeStdev })), 3)
-        DisplayLatMs   = [Math]::Round((Get-Mean @($r | ForEach-Object { $_.DisplayLatMs } | Where-Object { -not [double]::IsNaN($_) })), 3)
-        PCLatencyMs    = [Math]::Round((Get-Mean @($r | ForEach-Object { $_.PCLatencyMs } | Where-Object { -not [double]::IsNaN($_) })), 3)
-    }
-}
-$states | Sort-Object Process, State | Format-Table -AutoSize | Out-String -Width 400 | Write-Host
-
-function Get-Delta([double]$value, [double]$base) {
-    if ([double]::IsNaN($value) -or [double]::IsNaN($base) -or $base -eq 0) { return "" }
-    $pct = 100.0 * ($value - $base) / $base
-    return ("{0:+0.00;-0.00;0.00}%" -f $pct)
-}
-Write-Host "Difference from the baseline '$Baseline' (WarpStrike off, ReShade loaded)" -ForegroundColor Cyan
-$baseRows = @($states | Where-Object { $_.State -ieq $Baseline })
-if ($baseRows.Count -eq 0) {
-    Write-Host "    No '$Baseline' captures found. Name the WarpStrike-off runs ${Baseline}_1.csv, ${Baseline}_2.csv ..., or pass -Baseline." -ForegroundColor Yellow
-} else {
-    $deltas = foreach ($st in ($states | Where-Object { $_.State -ine $Baseline })) {
-        $b = $baseRows | Where-Object { $_.Process -eq $st.Process } | Select-Object -First 1
-        if (-not $b) { continue }
-        $role = if ($st.State -ieq "s0") { "reference only: clean game, no ReShade" } elseif ($st.State -ieq "s1") { "ReShade alone (checks that XPAR off adds nothing)" } elseif ($st.State -ieq "s3") { "WarpStrike on: the result" } else { "" }
-        [pscustomobject]@{
-            State        = $st.State
-            Process      = $st.Process
-            Role         = $role
-            AvgFps       = Get-Delta $st.AvgFps $b.AvgFps
-            Low1Fps      = Get-Delta $st.Low1Fps $b.Low1Fps
-            Low01Fps     = Get-Delta $st.Low01Fps $b.Low01Fps
-            FrameTimeP99 = Get-Delta $st.FrameTimeP99 $b.FrameTimeP99
-            FrameTimeStdev = Get-Delta $st.FrameTimeStdev $b.FrameTimeStdev
-            DisplayLatMs = Get-Delta $st.DisplayLatMs $b.DisplayLatMs
-            BaseSpreadFps = $b.AvgFpsSpread
+    [pscustomobject]$s
+})
+$baseRows = @($states | Where-Object State -eq $Baseline)
+if (!$baseRows.Count) { throw "Missing baseline $Baseline" }
+$deltas = @(foreach ($s in $states) {
+    if ($s.State -eq $Baseline) { continue }
+    $base = $baseRows | Where-Object Process -eq $s.Process
+    if (!$base) { Write-Warning "No $Baseline for $($s.Process). No delta."; continue }
+    $d = [ordered]@{State=$s.State; Baseline=$Baseline; Process=$s.Process}
+    foreach ($key in $metrics) {
+        $delta = $s.$key - $base.$key
+        $d[$key+'Pct'] = if ($base.$key -ne 0) { 100.0 * $delta / $base.$key } else { [double]::NaN }
+        if ($key -in 'AvgFps','Low1Fps') {
+            $d[$key+'DeltaFps'] = $delta
+            $d[$key+'BaseSpreadFps'] = $base.($key+'SpreadFps')
         }
     }
-    if ($deltas) { $deltas | Sort-Object Process, State | Format-Table -AutoSize | Out-String -Width 400 | Write-Host }
-    Write-Host "BaseSpreadFps is the baseline's own run-to-run spread in average fps: a difference smaller than that is noise."
-}
+    [pscustomobject]$d
+})
+if ($PassThru) { return [pscustomobject]@{ Captures=$runs; States=$states; Differences=$deltas } }
+Write-Host 'Per capture (counts refer to valid samples)'
+$runs | Format-List
+Write-Host 'Per state (equal weight per run)'
+$states | Format-List
+Write-Host "Differences from $Baseline. Spreads are descriptive only. NaN means unavailable."
+$deltas | Format-List

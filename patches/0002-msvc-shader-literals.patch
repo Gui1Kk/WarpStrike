@@ -1,0 +1,438 @@
+From ee3b09059519cdfa590c5656779a165666ee3e15 Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:02:37 -0400
+Subject: [PATCH] Split the large embedded shader for Visual Studio 2022
+
+---
+ src/presenter/renderer.cpp | 131 +++++++++++++++++++++++++------------
+ 1 file changed, 89 insertions(+), 42 deletions(-)
+
+diff --git a/src/presenter/renderer.cpp b/src/presenter/renderer.cpp
+index 8753168..a12a20d 100644
+--- a/src/presenter/renderer.cpp
++++ b/src/presenter/renderer.cpp
+@@ -170,7 +170,11 @@ float4 ps(float4 pos : SV_Position) : SV_Target {
+
+ // Compute passes on the game's render-resolution grid (depth/motion size) and at output resolution;
+ // `rect` is the valid render region. Motion is stored towards the previous frame, like the game's.
+-const char kShadersX[] = R"(
++// Keep each raw literal below the MSVC 19.44 limit, preserving shader bytes.
++const std::string kShaderSource = [] {
++    std::string source;
++    source.reserve(512 * 1024);
++    source.append(R"(
+ cbuffer X : register(b0) {
+     row_major float4x4 clip_to_prev;  // the game's clipToPrevClip (row vector: prev = clip * M)
+     uint4 rect;                       // valid render region: x, y, w, h
+@@ -303,7 +307,8 @@ bool floor_at(int2 p, int k) {
+                                         (n > 1.0 / 64.0 || carried)) ||
+                                        turn_still);
+                 o = float4(own, n, attached ? 2 : (moving ? 1 : 0));
+-                // (flag 4096 - set_mem_static, development: attached, and yet the camera's own motion here explains it - its own
++)");
++    source.append(R"(                // (flag 4096 - set_mem_static, development: attached, and yet the camera's own motion here explains it - its own
+                 // motion within the limit, as "moving": 2.25, still attached for everything else. Under an orbit what is near
+                 // its centre - the orbited character standing, a beacon beside her - barely moves on screen and is held, yet
+                 // it stands still in the world: the background memory may take it in - see mem_static_held)
+@@ -485,7 +490,8 @@ RWTexture2D<float> st_score_u : register(u0);
+         const float cam_len = length(cam_px), turn_len = length(turn_px);
+         if (cam_len >= 2.0) {
+             bool trusted = true;
+-            if (flags & 2) trusted = st_flow_t.Load(int3(min(uint2((float2(pr) + 0.5) * float2(out_size) / float2(grid)), out_size - 1), 0)).z > 0.5;
++)");
++    source.append(R"(            if (flags & 2) trusted = st_flow_t.Load(int3(min(uint2((float2(pr) + 0.5) * float2(out_size) / float2(grid)), out_size - 1), 0)).z > 0.5;
+             const bool rig = n > 1.0 / 64.0 || length(cam_px - turn_px) >= 0.5 * cam_len || cam_len < 0.5 * turn_len;
+             const float2 screen_px = o.xy + cam_px;  // (o.xy: its own motion against the camera's, cs_analyze)
+             const bool still = trusted && rig && any(o != 0) && length(screen_px) < 0.5 * cam_len;
+@@ -645,7 +651,8 @@ void share_measure_at(uint2 id);
+     uint ignored;
+     for (uint k2 = gi; k2 < uint(5 * kShareBins); k2 += 64)
+         if (sm_bins_gs[k2] != 0) sm_bins_u.InterlockedAdd(k2 * 4, uint(sm_bins_gs[k2]), ignored);
+-    if ((flags & 128) && gi < 12 && sm_diag_gs[gi] != 0) sm_bins_u.InterlockedAdd((288 + gi) * 4, uint(sm_diag_gs[gi]), ignored);
++)");
++    source.append(R"(    if ((flags & 128) && gi < 12 && sm_diag_gs[gi] != 0) sm_bins_u.InterlockedAdd((288 + gi) * 4, uint(sm_diag_gs[gi]), ignored);
+ }
+ void share_measure_at(uint2 id) {
+     const int2 pr = share_sample(id);
+@@ -774,7 +781,8 @@ void share_measure_at(uint2 id) {
+                     InterlockedAdd(sm_bins_gs[3 * kShareBins + b], int(round(clamp(f.sX * k, -lim, lim) * 4.0)));
+                     InterlockedAdd(sm_bins_gs[4 * kShareBins + b], int(round(f.XX * k * 4.0)));
+                 }
+-            }
++)");
++    source.append(R"(            }
+         }
+     } else if (o.w > 1.5) {
+         acc.II = acc.XX = 0.5 * kShareMax;  // (behind where the camera was a frame ago: carried by it, see cs_analyze)
+@@ -945,7 +953,8 @@ RWTexture2D<float> ah_u : register(u0);
+     ah_u[pr] = (flags & 1) ? now : lerp(ah_u[pr], now, 0.2);
+ }
+ [numthreads(8, 8, 1)] void cs_share_up(uint3 id : SV_DispatchThreadID) {
+-    if (any(id.xy >= rect.zw)) return;
++)");
++    source.append(R"(    if (any(id.xy >= rect.zw)) return;
+     const int2 pr = int2(rect.xy + id.xy);
+     const float d0 = (flags & 16) ? sb_depth_t.Load(int3(pr, 0)) : 1.0 - sb_depth_t.Load(int3(pr, 0));  // (nearness - see cs_analyze)
+     const float l0 = log2(max(d0, 1e-9));
+@@ -1082,7 +1091,8 @@ float2 game_px(int2 pr) {
+ // 70,000, and the solve dragged the whole gun 330 px off (DOOM seq_2 frame 56). Behind or in front of the near plane alike.
+ bool past_near(float4 c) { return c.w > 0 && ((flags & 16) ? c.z <= c.w : c.z >= 0); }
+ bool seen_before(float2 uv, float d) { return past_near(mul(float4(uv.x * 2 - 1, 1 - uv.y * 2, d, 1), clip_to_prev)); }
+-float2 share_cam_px(float2 uv, float d, float4 sh) {
++)");
++    source.append(R"(float2 share_cam_px(float2 uv, float d, float4 sh) {
+     const float4 prev = mul(float4(uv.x * 2 - 1, 1 - uv.y * 2, d, 1), clip_to_prev);
+     const float4 far = mul(float4(uv.x * 2 - 1, 1 - uv.y * 2, (flags & 16) ? 0.0 : 1.0, 1), clip_to_prev);  // (infinitely far)
+     if (!past_near(prev) || far.w <= 0) return float2(0, 0);
+@@ -1254,7 +1264,8 @@ bool oh_none_within(uint3 gid, uint gi, int reach, bool box) {
+     const int x0 = int(gid.x) * 8 - reach;
+     bool skip = false;
+     if (flags & 268435456u) skip = oh_none_within(gid, gi, reach, false);
+-    if (gi < 8) oh_any[gi] = 0;
++)");
++    source.append(R"(    if (gi < 8) oh_any[gi] = 0;
+     GroupMemoryBarrierWithGroupSync();
+     // (xy the motion, z the nearness, w 1 where it moves - over 0.01 on either axis; outside the picture none)
+     if (!skip) for (int i = int(gi); i < 8 * side; i += 64) {
+@@ -1441,7 +1452,8 @@ groupshared float ft_sum[256][27];
+         const float p = m[col][col];
+         if (abs(p) < 1e-6 * count) { ok = false; break; }
+         [unroll] for (uint e2 = 0; e2 < 7; ++e2) m[col][e2] /= p;
+-        [unroll] for (uint row2 = 0; row2 < 5; ++row2)
++)");
++    source.append(R"(        [unroll] for (uint row2 = 0; row2 < 5; ++row2)
+             if (row2 != col) { const float f = m[row2][col]; [unroll] for (uint e3 = 0; e3 < 7; ++e3) m[row2][e3] -= f * m[col][e3]; }
+     }
+     // (what is left: the gap's spread before the fit and after it, rendered px - sum r^2 less the fitted part, coefficients
+@@ -1616,7 +1628,8 @@ groupshared uint og_n;
+ }
+ [numthreads(1, 1, 1)] void cs_grow_clear(uint3 id : SV_DispatchThreadID) { og_count_u.Store(0, 0); }
+ // (floor: the depth value grows down the screen, evenly - as floor_at, on the half grid)
+-bool grow_floor(int2 p) {
++)");
++    source.append(R"(bool grow_floor(int2 p) {
+     const int k = max(1, int(round(float(out_size.y) / 190.0)));
+     const int2 hi = int2(out_size) - 1;
+     const float a = og_half_t.Load(int3(clamp(p - int2(0, k), int2(0, 0), hi), 0)).y;
+@@ -1786,7 +1799,8 @@ static const float2 kGunDirs[8] = {float2(1, 0), float2(0.70710678, 0.70710678),
+             [unroll] for (int k2 = 0; k2 < 24; ++k2) {
+                 if (f[k2] <= 0.16) continue;
+                 const float rad = (k2 < 8 ? 1.0 : k2 < 16 ? 2.5 : 4.5) * s;
+-                const float2 vq = gun_px(clamp(int2(id.xy) + int2(round(kGunDirs[k2 & 7] * rad)), lo, hi));
++)");
++    source.append(R"(                const float2 vq = gun_px(clamp(int2(id.xy) + int2(round(kGunDirs[k2 & 7] * rad)), lo, hi));
+                 if (length(vq - vp) > 0.25 * max(lp, length(vq)) + 1.0) continue;
+                 n += 1.0;
+                 if (f[k2] > 0.5) r += 1.0;
+@@ -1950,7 +1964,8 @@ void hud_count_px(uint2 p, uint2 at, uint n) {
+     uint ignored;
+     if (kind == 1) hud_counts_u.InterlockedAdd(0, n, ignored);
+     else if (kind == 2) hud_counts_u.InterlockedAdd(4, n, ignored);
+-}
++)");
++    source.append(R"(}
+ [numthreads(8, 8, 1)] void cs_hud_count(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_GroupIndex) {
+     if (!(flags & 1024)) {
+         const uint2 p = id.xy * ((flags & 256) ? 2u : 1u);
+@@ -2150,7 +2165,8 @@ RWTexture2D<float> apply_learned_u : register(u1);
+     // World evidence and persistence (as cs_hud_world).
+     const float packed = hud_score_u[id.xy];
+     float world = world_part(packed), persist = persist_part(packed);
+-    const float3 came = hud_came_from(p);
++)");
++    source.append(R"(    const float3 came = hud_came_from(p);
+     const float moved = came.z > 0 ? length(came.xy - float2(p)) : 0.0;
+     bool found = false;
+     [unroll] for (uint k = 0; k < 4; ++k) {
+@@ -2327,7 +2343,8 @@ RWTexture2D<float> hl_score_u : register(u0);
+ // over the finished picture, after the upscaler: where the layer clearly covers, the frame differs from the upscaler's
+ // output (cs_scene_hud's verdict, t1). Every second pixel each way: [0] covered, [4] covered and differing (a pixel
+ // next to one that differs counts: the verdict misses anti-aliased edges).
+-Texture2D<float4> lc_layer_t : register(t0);
++)");
++    source.append(R"(Texture2D<float4> lc_layer_t : register(t0);
+ Texture2D<float> lc_found_t : register(t1);
+ RWByteAddressBuffer lc_counts_u : register(u0);
+ // (flag 1, development - Renderer::set_layer_check_motion: no upscaler output to check against. t1 is then the frame before's layer
+@@ -2480,7 +2497,8 @@ groupshared uint ut_found_gs;
+ // one), the layer laid over it again where the HUD is (ow_over). Nothing faint is held and nothing guessed: a thin white
+ // ring (Armored Core VI's), a glow added without coverage (Cyberpunk's, DOOM's), a light plate come out of the scenery
+ // exactly and stay where they are, the scenery under them moving. Where the layer lets too little through, the scenery is
+-// not there to take: see cs_layer_hud's flag 2. In which values the game blends - its picture's own, or linear light (DOOM
++)");
++    source.append(R"(// not there to take: see cs_layer_hud's flag 2. In which values the game blends - its picture's own, or linear light (DOOM
+ // Eternal: decoded, blended, encoded) - is measured here: along the edges of the layer's faint parts the scenery taken
+ // out must go on as the scenery just outside it does; each way's misfit is summed (u1: [0] in the stored values, [4] in
+ // linear light, [8] the pixels, x1024) and the presenter takes the one that fits better (flag 1: linear). And whether the
+@@ -2650,7 +2668,8 @@ float rp_follow(int2 p, out float2 rest, out float2 off_cam) {
+     float f = (cc < 1.0 || (flags & 2097152)) ? 1.0 : saturate(dot(mv * px, cam) / cc);
+     // (smoothed - cs_share_weights, cs_share_rows/cols: the camera's part of the motion in pixels, smoothed, then read back as the
+     // share of this pixel's camera motion)
+-    if ((flags & 8388608) && !(cc < 1.0)) f = saturate(dot(rp_share_t.Load(int3(p, 0)), cam) / cc);
++)");
++    source.append(R"(    if ((flags & 8388608) && !(cc < 1.0)) f = saturate(dot(rp_share_t.Load(int3(p, 0)), cam) / cc);
+     rest = mv - f * cam / px;
+     off_cam = mv - cam / px;
+     return f;
+@@ -2822,7 +2841,8 @@ RWTexture2D<float4> rc_cells_u : register(u0);
+ // way from the window cell - takes in the centre, give or take the sway (see cs_ret_enclose); no cell farther than reach + sway
+ // from it on either axis can be, and the cells' map is read only within one reach more. Beyond those the passes write what a
+ // cell with nothing there gets, without its loads - the same maps (the user, 2026-11-20: search only where it is accepted).
+-bool ret_out_of_reach(uint2 id, float reaches) {
++)");
++    source.append(R"(bool ret_out_of_reach(uint2 id, float reaches) {
+     if (!(flags & 1048576u)) return false;  // (set_progressive_exact off: every cell, as before)
+     const float2 centre = float2(rect.zw) * 0.5 / float(max(groups_x, 1u));
+     const float sway = 0.05 * float(rect.w) / float(max(groups_x, 1u));
+@@ -3006,7 +3026,8 @@ RWByteAddressBuffer rp_buf_u : register(u0);
+     int at = (kRetTrackN - 1) / 2;
+     [loop] for (int k = 0; k < kRetTrackN; ++k) {
+         const uint v = rp_buf_u.Load(uint(k) * 4);
+-        if (v > best) { best = v; at = k; }
++)");
++    source.append(R"(        if (v > best) { best = v; at = k; }
+     }
+     float2 shift = 0;
+     // (a layer to line up: ~256 px of it at 4K, every fourth one sampled - fewer at lower resolutions)
+@@ -3197,7 +3218,8 @@ Texture2D<unorm float> mask_tiles_t : register(t4);  // (flag 256) tiles of HUD
+ Texture2D<float4> mask_share_t : register(t5);
+ // (flag 2048, with the share: t3 - mask_ramp_t - the sight windows found this frame, cs_ret_enclose, per cell of groups_x render px)
+ // Inside a sight's window - within 2 cells of one - what this frame's analysis finds attached (widened by a render pixel,
+-// t1): a reticle drawn small on the glass (S.T.A.L.K.E.R. 2's red dot: the gun's motion at its centre, the scenery's motion
++)");
++    source.append(R"(// t1): a reticle drawn small on the glass (S.T.A.L.K.E.R. 2's red dot: the gun's motion at its centre, the scenery's motion
+ // and distance in its glow and ring) takes the scenery's share where the share is spread at that distance - it moved
+ // with the turn, a second dot and ring and the frame's inner edge beside the real ones. Held there, as before the share.
+ // Only what is farther than the window's frame, by 10% or more (the frame's farthest side, its nearest pixels): on the glass
+@@ -3364,7 +3386,8 @@ bool mask_group_plain(uint3 gid, uint gi) {
+         return;
+     }
+     // (flag 32768 - set_motion_reference: t1 is what moves on its own, cs_ref_pick - not held, every pixel carried along its
+-    // motion; the background memory alone leaves it out, cs_mem_mask. Marked in this mask instead - 0.73, carried - Leon's
++)");
++    source.append(R"(    // motion; the background memory alone leaves it out, cs_mem_mask. Marked in this mask instead - 0.73, carried - Leon's
+     // false edges rose 40-75%, seq_21 and seq_23: the warp reads the mask for more than holding)
+     if (!keep && (flags & 8) && !(flags & 32768)) keep = mask_attached_t.Load(int3(pr, 0)) > 0.5;
+     // (1 the HUD, 0.75 the character/weapon: held alike - above 0.5 - except by XPAR frame generation, which keeps
+@@ -3549,7 +3572,8 @@ groupshared float sc_tot[13];
+     float v[13];
+     [unroll] for (uint q = 0; q < 13; ++q) v[q] = 0;
+     for (uint y = 0; y < kTile / (16 * kStride); ++y)  // (16x16 threads over the tile, a sample every kStride px)
+-        for (uint x = 0; x < kTile / (16 * kStride); ++x) {
++)");
++    source.append(R"(        for (uint x = 0; x < kTile / (16 * kStride); ++x) {
+             const uint2 p = gid.xy * kTile + (tid.xy * (kTile / (16 * kStride)) + uint2(x, y)) * kStride;
+             if (any(p >= out_size)) continue;
+             const float3 frame = seen(sc_frame_t.Load(int3(p, 0)).rgb), scene = max(sc_scene_t.Load(int3(p, 0)).rgb, 0);
+@@ -3726,7 +3750,8 @@ Texture2D<float4> ow_layer_t : register(t11);  // sight reticles: the layer on t
+ Texture2D<uint> ow_claims_t : register(t12);   // forward splat: the claims on the displayed spots (cs_warp_claim)
+ Texture2D<float2> ow_memz_t : register(t13);   // background memory's depth (flag 64), and where its content lies (see mem_off)
+ // How much the layer covers the glass at a spot: 0 up to faint glow, 1 on the reticle itself.
+-float ow_cover(float4 l) { return saturate((max(max(l.r, l.g), l.b) - 0.03) / 0.2); }
++)");
++    source.append(R"(float ow_cover(float4 l) { return saturate((max(max(l.r, l.g), l.b) - 0.03) / 0.2); }
+ RWTexture2D<float4> ow_out_u : register(u0);
+ SamplerState ow_linear : register(s0);  // bilinear, clamped to the edge
+ float4 ow_bilinear(float2 uv) { return ow_color_t.SampleLevel(ow_linear, uv, 0); }
+@@ -3886,7 +3911,8 @@ bool ow_from_memory_behind(float2 s, float far_near, out float4 c) {
+     return true;
+ }
+ bool ow_from_memory(float2 s, out float4 c) {
+-    c = 0;
++)");
++    source.append(R"(    c = 0;
+     float2 mu = (s + kMemMargin) / (1.0 + 2.0 * kMemMargin);
+     if (any(mu < 0) || any(mu > 1)) return false;
+     mu = ow_mem_at(mu);
+@@ -4057,7 +4083,8 @@ float4 ow_two_frames(float4 c, float2 uv, float2 src) {
+     float2 dc, tp;
+     float ref_n = -1.0;  // (the nearness the hidden scenery has beside it, where known - see below)
+     if (ou.w < 0.5) {
+-        // (scenery at uv, the search's end between a mover's outline pixel and the scenery: the shown frame's pixels right at
++)");
++    source.append(R"(        // (scenery at uv, the search's end between a mover's outline pixel and the scenery: the shown frame's pixels right at
+         // the mover's front. Their colour has the mover's edge in it - the picture is finer than the rendered pixels that say
+         // what moves - and stayed behind as a dark line where the mover had been: from the frame before too, by uv's own)
+         uint mw, mh;
+@@ -4222,7 +4249,8 @@ bool ow_beside_carried(int2 r) {
+         const int2 q = r + kRetDirs[k & 7] * ((k >> 3) + 1);
+         if (!(wb_at(q) & 4u)) continue;
+         if (!have_here) { here = ow_near_at(r); have_here = true; }
+-        if (ow_near_at(q) > here + 6.0) return true;
++)");
++    source.append(R"(        if (ow_near_at(q) > here + 6.0) return true;
+     }
+     return false;
+ }
+@@ -4380,7 +4408,8 @@ Texture2D<uint2> tt_pick_t : register(t20);
+ // memory. Up to 4 x 4 blocks that is one thread a block, as before; bigger blocks split: one thread a block left the GPU short
+ // of threads - 8 x 8 blocks at 1080p, 32k threads of 64 reads in turn, cost 1.7-2.1x the 4 x 4 blocks' (EDF6, Dark Souls
+ // seq_1, clock locked) - and every 4K render, 8 x 8 by default, paid it. A thread per pixel instead cost 2.3x the old pass at
+-// 4 x 4: the same picks either way)
++)");
++    source.append(R"(// 4 x 4: the same picks either way)
+ groupshared uint tp_n[64], tp_kn[64], tp_s[64], tp_ks[64];
+ bool tether_pick_alone(uint2 p, float n) {
+     // (ow_dev 8388608, default - a surface, not a point: the nearest pixel that has a neighbour on its own surface (within 6
+@@ -4554,7 +4583,8 @@ bool tether_pull(float3 dp, float3 dq, float2 ap, float2 aq, bool same, int k, i
+ // start: a surface asks for its own shape); cs_tether_span: each 8 x 8 blocks' step - the largest power of 2 a need within
+ // twice that step's distance asks for (a need in [s, 2s) reaches at most 2s blocks), up to 64; cs_tether_step then takes
+ // per block the far step of the pass where that is needed, the near one elsewhere (alpha = far + 128 x near).
+-RWTexture2D<float> tt_need_u : register(u0);
++)");
++    source.append(R"(RWTexture2D<float> tt_need_u : register(u0);
+ Texture2D<float> tt_need_t : register(t22);
+ Texture2D<float> tt_span_t : register(t22);
+ groupshared float tn_max[64];
+@@ -4736,7 +4766,8 @@ groupshared float2 tf_t[kTfSide * kTfSide];  // (the displacement asked for - se
+     if (quiet) {
+         const float4 d = tt_half_t.Load(int3(p, 0));
+         tt_half_u[p] = float4(d.xy - tt_tb_t.Load(int3(p, 0)), d.z, 0);
+-        return;
++)");
++    source.append(R"(        return;
+     }
+     tt_half_u[p] = float4(tf_b[c] - tt_tb_t.Load(int3(p, 0)), tf_z[c], 0);  // (the last pass's correction - see cs_tether_step)
+ }
+@@ -4891,7 +4922,8 @@ bool ow_mem_front(float2 uv, float cover_n) {
+         d = ow_memfz_t.Load(int3(min(uint2(mu * float2(zw, zh)), uint2(zw, zh) - 1), 0)).x;
+     }
+     const float3 f = ow_forward_at(s, d);
+-    if (f.z <= 1e-6 || any(abs((ow_lands_by(s, f, 1.0, 1.0, 1.0) - uv) * float2(out_size)) > 1.5)) return false;
++)");
++    source.append(R"(    if (f.z <= 1e-6 || any(abs((ow_lands_by(s, f, 1.0, 1.0, 1.0) - uv) * float2(out_size)) > 1.5)) return false;
+     // (set_mem_last: the frame before saw the spot itself - the same surface as around it, on a flat wall, or behind; only not in front)
+     if (ow_near(d) > cover_n + ((ow_dev() & 32768u) ? 6.0 : -6.0)) return false;
+     // (read where its content lies, as ow_mem_at: with the memory's own positions - set_mem_pos - read at the pixel's centre
+@@ -5063,7 +5095,8 @@ bool ow_claimed(float2 uv, out float2 src, out bool hole) {
+     if (ow_tether()) { float2 b; if (ow_search(uv, b)) { src = b; ow_tether_found = true; return true; } }
+     src = ow_behind(uv, ow_claimant(far_cell, far_key), float(far_key >> 22));
+     ow_path = ow_hidden ? 4 : 3;
+-    return true;
++)");
++    source.append(R"(    return true;
+ }
+ // No claims in the 3x3 around uv: an uncovered area wider than that (a near object moved off it), or a surface stretched
+ // that much. Looked for along the way near things move against far ones here (the camera's moving: what the depth at uv
+@@ -5217,7 +5250,8 @@ bool ow_find(float2 uv, out float2 src) {
+         // (the ring before the memory - its result kept aside - so it is one call: every call of it is inlined, and two made
+         // the warp take minutes to compile, 2026-10-29. ow_dev 4096 / the front layer: the farthest and nearest surfaces
+         // around the gap it meets, which the memory's must not lie behind / in front of)
+-        float2 r;
++)");
++    source.append(R"(        float2 r;
+         const bool hidden0 = ow_hidden;
+         const float4 hidden_c0 = ow_hidden_c;
+         const bool ring_first = (ow_dev() & (4096u | 16384u)) != 0;  // (the memory-behind test or the front layer: the ring's surfaces)
+@@ -5380,7 +5414,8 @@ float4 ow_scene_from(uint2 id, float2 uv, float2 src, bool valid) {
+     // far surface's depth - and half the stretched far scenery; 3 as 2 with the pattern moved with the far scenery's own motion since
+     // the game frame, so the dots go with the scenery instead of crawling over it)
+     [branch] if (valid && ow_tether() && ((uint(floor((wh2.y + 0.5) / 8.0)) >> 12) & 1u) && all(src >= 0) && all(src <= 1) && !ow_tether_quiet(src)) {
+-        const float mk = ow_mask_t.Load(int3(min(uint2(src * float2(out_size)), out_size - 1), 0)).x;
++)");
++    source.append(R"(        const float mk = ow_mask_t.Load(int3(min(uint2(src * float2(out_size)), out_size - 1), 0)).x;
+         if (!(mk >= 0.65 && mk < 0.9) && !((flags & 2) && ow_held(int3(min(uint2(src * float2(out_size)), out_size - 1), 0)))) {
+             const float2 rpx = float2(rect.zw);
+             float2 s = src, raw0 = 0;
+@@ -5554,7 +5589,8 @@ float3 ow_slin(float3 c) { const float3 m = abs(c); return sign(c) * (m <= 0.040
+ float3 ow_senc(float3 c) { const float3 m = abs(c); return sign(c) * (m <= 0.0031308 ? m * 12.92 : 1.055 * pow(m, 1.0 / 2.4) - 0.055); }
+ // The HUD layer at an output pixel - read only in a tile with anything in it (ow_dev 16: the tiles at t10, cs_ui_tiles): an
+ // empty layer leaves the picture as it is (ow_over)
+-float4 ow_ui_at(int3 p) {
++)");
++    source.append(R"(float4 ow_ui_at(int3 p) {
+     if ((ow_dev() & 16u) && ow_out_tiles_t.Load(int3(p.xy / 8, 0)) == 0) return float4(0, 0, 0, 0);
+     return ow_ui_t.Load(p);
+ }
+@@ -5748,7 +5784,8 @@ bool ow_lean(uint2 p) {
+         if (any(src < half_px) || any(src > 1.0 - half_px)) return false;
+         if ((flags & 2) && ow_held(int3(clamp(int2(src * float2(out_size)), int2(0, 0), int2(out_size) - 1), 0))) return false;
+         if ((flags & 16777216) && any(min(src, 1.0 - src) * float2(out_size) < 0.03 * float(out_size.y))) return false;  // (dithered edges' band: the full path)
+-        if (ow_tether_dragged(src)) return false;
++)");
++    source.append(R"(        if (ow_tether_dragged(src)) return false;
+         c = ow_pick(src);
+         c = ow_two_frames(c, uv, src);
+         if (flags & 2048) {
+@@ -5938,7 +5975,8 @@ groupshared uint os_rest[8 * 8];
+         ow_prev_t.GetDimensions(lw, lh);
+         c = ow_prev_t.SampleLevel(ow_linear, (float2(id.xy) * 0.5 + 0.5) / float2(lw, lh), 0);
+     }
+-    if ((flags & 1) && !((flags & 1073741824) && held_here)) c.rgb = ow_over(c.rgb, ow_ui_at(pi));
++)");
++    source.append(R"(    if ((flags & 1) && !((flags & 1073741824) && held_here)) c.rgb = ow_over(c.rgb, ow_ui_at(pi));
+     ow_out_u[id.xy] = float4(c.rgb, 1);
+ }
+
+@@ -6098,7 +6136,8 @@ bool mem_carry(float2 s, float far, out float4 prev, out float d, out float2 off
+     if (!ok) return false;
+     if (flags & 512) {
+         // (the content at pixel j lies at j + 0.5 + its offset: the one lying nearest where this pixel was, from, is the
+-        // one meant for here - and it lies as far off this pixel's centre now)
++)");
++    source.append(R"(        // one meant for here - and it lies as far off this pixel's centre now)
+         const float2 at = from * float2(grid);
+         const float2 o = mem_off(mem_prevz_t.Load(int3(pi, 0)).y);
+         pi = uint2(clamp(int2(floor(at - o)), int2(0, 0), int2(grid) - 1));
+@@ -6287,7 +6326,8 @@ RWTexture2D<float4> mrl_u : register(u0);
+ //    with a 3x3 median after every level.
+ //  - A pixel's displacement counts as known (confident) where its window has detail in both directions
+ //    and the two frames agree there once matched; rain, water, flat sky and moving things do not.
+-// Motion vectors in uv to the previous frame (as a game's) go to the motion texture; the camera is
++)");
++    source.append(R"(// Motion vectors in uv to the previous frame (as a game's) go to the motion texture; the camera is
+ // estimated from the confident ones.
+ // grid: level 0 size; rect.x: level; rect.y: 1 = take the displacement from the coarser level (x2).
+ static const uint kFlowLevels = 5;
+@@ -6489,7 +6529,8 @@ groupshared int fs_at[64];
+ }
+ [numthreads(8, 8, 1)] void cs_flow_median(uint3 id : SV_DispatchThreadID) {
+     const int2 size = int2(fl_size(rect.x));
+-    if (any(int2(id.xy) >= size)) return;
++)");
++    source.append(R"(    if (any(int2(id.xy) >= size)) return;
+     float2 v[9];
+     [unroll] for (int j = 0; j < 9; ++j) v[j] = fl_flow_t.Load(int3(clamp(int2(id.xy) + int2(j % 3 - 1, j / 3 - 1), int2(0, 0), size - 1), 0)).xy;
+     // (a sorting network for the median of 9, per component)
+@@ -6659,7 +6700,8 @@ groupshared uint sc_gs_n[256], sc_gs_a[256], sc_gs_r, sc_gs_att, sc_gs_scen, sc_
+ // start's label - the cell's index + 1, kStenCarried more where it starts only from last frame's mask: see cs_sten_prune)
+ [numthreads(8, 8, 1)] void cs_sten_cells(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : SV_GroupID) {
+     if (gi == 0) { sc_gs_r = 0; sc_gs_att = 0; sc_gs_scen = 0; sc_gs_inf = 0; sc_gs_prev = 0; sc_gs_near = 0x7f7fffff; sc_gs_far = 0; }
+-    GroupMemoryBarrierWithGroupSync();
++)");
++    source.append(R"(    GroupMemoryBarrierWithGroupSync();
+     if (all(id.xy >= rect.xy) && all(id.xy < rect.xy + rect.zw) && sc_marked(sc_value(int2(id.xy)))) {
+         InterlockedAdd(sc_gs_r, 1);
+         if (sc_c_t.Load(int3(id.xy, 0)).w > 1.5) InterlockedAdd(sc_gs_att, 1);
+@@ -6834,7 +6876,8 @@ groupshared uint sf_gs_near;
+     sf_out_u[id.xy] = e;
+ }
+ // (each group of 16x16 grows over a window 16 px wider each way: a fringe pixel up to about that far from the player's pixels outside it)
+-groupshared uint sf_gs[48 * 48];
++)");
++    source.append(R"(groupshared uint sf_gs[48 * 48];
+ groupshared uint sf_gs_changed, sf_gs_any;
+ [numthreads(16, 16, 1)] void cs_sten_fringe(uint3 gid : SV_GroupID, uint3 gt : SV_GroupThreadID, uint gi : SV_GroupIndex) {
+     if (gi == 0) sf_gs_any = 0;
+@@ -7036,7 +7079,8 @@ RWTexture2D<float4> tint_u : register(u0);
+     else if ((flags & 1) && s > 0.05) tint_u[id.xy] = float4(lerp(c.rgb, float3(0, 1, 0), 0.5 * saturate(s / 0.6)), c.a);
+ }
+ // Sequence recording (development, Renderer::record_frame): the game's picture shrunk by a whole factor (groups_x) to about
+-// 1080 lines - a box average, grid its size, out_size the picture's - and with flag 1 the HUD layer likewise: its coverage,
++)");
++    source.append(R"(// 1080 lines - a box average, grid its size, out_size the picture's - and with flag 1 the HUD layer likewise: its coverage,
+ // or with its colour (RGBA - a layer that has one: see cs_layer_unblend) all four.
+ Texture2D<float4> rec_colour_t : register(t0);
+ Texture2D<float4> rec_ui_t : register(t1);
+@@ -7061,7 +7105,10 @@ RWTexture2D<float4> rec_ui_u : register(u1);
+     // (flag 4: the warp's output alone - record_output; u1 is the colour's own texture then)
+     if (!(flags & 4)) rec_ui_u[id.xy] = (flags & 1) ? ((flags & 2) ? u : u.aaaa) : 0.0;
+ }
+-)";
++)");
++    return source;
++}();
++const char* const kShadersX = kShaderSource.c_str();
+
+ constexpr std::uint32_t kNoMotion = 0xFFFFu;  // (motion_channels_: no motion this frame)
+ // Descriptor layout in the shader-visible heap.

@@ -2,9 +2,9 @@
 
 Changes WarpStrike makes to FrameWarp for CS2. They apply to the commit pinned in `upstream/FrameWarp` (2.5.0, `15f6e56`), in the order of `series`.
 
-| Patch | What it does | Status |
-|---|---|---|
-| `0001-CS2-no-per-frame-or-per-draw-work-while-XPAR-is-off.patch` | While the XPAR checkbox is off: no back buffer or HUD copies at the present, no per-draw HUD tracking (no lock, no lookup), no HUD learning, no per-command-list bookkeeping. Also removes a heap allocation per render pass. See [docs/PERFORMANCE.md](../docs/PERFORMANCE.md). | Applies to `15f6e56`; syntax-checked with Clang; not yet built with MSVC or run |
+1. `0001-d3d11-xpar-off.patch` skips selected D3D11 copies and draw tracking while XPAR is off. Residual work remains. See [measurement protocol](../docs/PERFORMANCE.md).
+2. `0002-msvc-shader-literals.patch` splits the embedded shader into smaller literals for MSVC 19.44 (C2026). It preserves the concatenated HLSL.
+3. `0003-xpar-smoke.patch` adds `pipeline_tests.exe --xpar` for synthetic marker and depth checks without the optional NVIDIA Latewarp runtime. The original comparison test still requires that runtime.
 
 The baseline test runs the stock FrameWarp release (install path A). These patches only take effect in a build from this repository (path B).
 
