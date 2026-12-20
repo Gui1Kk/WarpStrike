@@ -79,20 +79,20 @@ $shaderSteps = @(
     "Choose Update or Modify, and on the effect packages page select Standard effects.",
     "Run this script again.")
 
-# An earlier version of this script opened the ReShade installer with --api d3d11, which installs
-# ReShade as d3d11.dll. FrameWarp expects dxgi.dll, and ReShade Setup refuses a second copy.
-$d3d11 = Join-Path $bin "d3d11.dll"
-if (-not (Test-PathQuiet $dxgi -File) -and (Test-IsReShade $d3d11)) {
-    Write-Warn "ReShade is installed as d3d11.dll instead of dxgi.dll. WarpStrike needs it as dxgi.dll."
-    $answer = (Read-Host "    Type YES to delete that d3d11.dll (it is ReShade's own copy) and install ReShade as dxgi.dll").Trim()
+# ReShade under another proxy name (an earlier version of this script used --api d3d11, which
+# installs it as d3d11.dll). FrameWarp expects dxgi.dll, and ReShade Setup treats any of these as an
+# existing installation and only offers to update it under the same name.
+$otherNames = @('d3d11.dll','d3d10.dll','d3d12.dll','d3d9.dll','opengl32.dll')
+$other = @($otherNames | ForEach-Object { Join-Path $bin $_ } | Where-Object { Test-IsReShade $_ })
+if (-not (Test-PathQuiet $dxgi -File) -and $other.Count) {
+    Write-Warn "ReShade is installed as $((($other | ForEach-Object { [IO.Path]::GetFileName($_) }) -join ', ')) instead of dxgi.dll. WarpStrike needs dxgi.dll."
+    $answer = (Read-Host "    Type YES to delete that ReShade copy and install ReShade as dxgi.dll").Trim()
     if ($answer -cnotmatch '^YES$') {
-        Stop-WithSteps "ReShade is installed as d3d11.dll." @(
-            "Delete $d3d11 (its file details say ReShade), or run the ReShade installer, pick cs2.exe and choose Uninstall.",
+        Stop-WithSteps "ReShade is installed under the wrong name." @(
+            "Run the ReShade installer, pick cs2.exe and choose Uninstall ReShade and effects, or delete $($other -join ', ').",
             "Run this script again.")
     }
-    Assert-LocalPath $d3d11
-    [IO.File]::Delete($d3d11)
-    Write-Ok "Deleted $d3d11"
+    foreach ($f in $other) { Assert-LocalPath $f; [IO.File]::Delete($f); Write-Ok "Deleted $f" }
 }
 if ((Test-PathQuiet $dxgi -File) -and -not (Test-IsReShade $dxgi)) {
     Stop-WithSteps "The dxgi.dll next to cs2.exe is not ReShade's. Another overlay or mod may have put it there." (@(
@@ -112,9 +112,9 @@ if ($missing) {
     }
     Write-Step "Checking ReShade again"
     if (-not (Test-PathQuiet $dxgi -File)) {
-        if (Test-IsReShade $d3d11) {
-            Stop-WithSteps "ReShade was installed as d3d11.dll, not dxgi.dll (DirectX 11 was picked instead of DirectX 10/11/12)." @(
-                "Run this script again: it offers to remove that d3d11.dll and reinstall ReShade as dxgi.dll.")
+        if (@($otherNames | Where-Object { Test-IsReShade (Join-Path $bin $_) }).Count) {
+            Stop-WithSteps "ReShade was installed under another name, not dxgi.dll (an API other than DirectX 10/11/12 was picked)." @(
+                "Run this script again: it offers to remove that copy and reinstall ReShade as dxgi.dll.")
         }
         Stop-WithSteps "Still no dxgi.dll next to cs2.exe: the ReShade installer closed before it finished for CS2." (@(
             "Run this script again and go through the installer until its last page, then click Finish.",
