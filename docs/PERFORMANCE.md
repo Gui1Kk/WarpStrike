@@ -15,6 +15,9 @@ For the effect of patch 0001 compare two S2 builds of the same pin, toolchain an
 
 On D3D11 the patch skips the back buffer handoff and selected HUD callbacks. It pauses learning and clears cached bindings before resuming tracking. Callbacks, status updates, locks and lifecycle work remain. The switch follows the last observed game present. Check fast transitions for stale images and HUD errors. No equivalence or latency guarantee follows from source inspection or synthetic transport tests.
 
+> [!IMPORTANT]
+> **ReShade blocks NVIDIA Reflex in CS2** (confirmed on 2026-12-20; see [#34](https://github.com/Gui1Kk/WarpStrike/issues/34)). With ReShade's `dxgi.dll` present, CS2 shows Reflex as unavailable, with or without XPAR. S1, S2 and S3 therefore all run without Reflex, so S3 versus S2 stays fair. S1 and S2 versus S0 now mix ReShade's own cost with the loss of Reflex: run S0 with Reflex **off** as well, and note the S0 Reflex setting next to every comparison with it. Without Reflex, FrameWarp's **Prevent GPU queueing** is what limits the GPU queue: record its setting and keep it the same in S2 and S3.
+
 ## Capture protocol
 
 1. Use `-insecure -dev -windowed -noborder` on the offline test account and verify Fullscreen Windowed in the video settings. Keep OS, driver, display mode, refresh rate, resolution, graphics, camera position, bot state, input and background load fixed. Record the exact build. Use identical console settings from the repository in every state, including S0 and S1 where the installed CFG may be absent. Set RecordDiagnostics=0. Separate uncapped and capped runs into different folders.

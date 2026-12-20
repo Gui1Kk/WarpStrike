@@ -40,10 +40,24 @@ To test the patches, build `dev` with Git, CMake 3.24+ and Visual Studio 2022 wi
 ```powershell
 git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike
 cd WarpStrike
+```
+
+If you already cloned the project, start here in the WarpStrike root. If PowerShell blocks local scripts, review them and run the following command once per window. The policy applies only to the current process.
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned -Force
+```
+
+The script looks for CMake 3.24 or later on `PATH`, in `out\tools\cmake\data\bin`, in standard CMake locations and in Visual Studio. No `PATH` changes are needed. If no compatible installation is found, install CMake or the Visual Studio C++ CMake tools. The first command below checks Git, CMake and CTest without changing the submodule. The second builds the project.
+
+```powershell
+.\scripts\build.ps1 -CheckTools -Test
 .\scripts\build.ps1
 ```
 
 With the game closed and ReShade installed, run `.\scripts\install-cs2.ps1`. The original FrameWarp distribution is a reference build without the patches. For an extracted WarpStrike package, run `.\scripts\install-cs2.ps1 -FrameWarpDir .\framewarp` from the package root.
+
+The installer skips unavailable Steam libraries. Use `-CS2Dir` to specify the game folder if needed. Confirm with **uppercase `YES`**. Lowercase `yes` cancels installation. Install ReShade first. If `dxgi.dll` or `reshade-shaders\Shaders` is missing next to `cs2.exe`, the script stops without changing anything and offers to download the official ReShade installer (full add-on support) from reshade.me, check its signature and open it for `cs2.exe`; you pick **Standard effects** and finish it. See [install guide, step 1](docs/INSTALL.md#1-install-reshade).
 
 ## Pause, restore or remove
 

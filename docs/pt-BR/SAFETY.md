@@ -8,10 +8,11 @@ Regras para todo teste:
 
 1. O protocolo offline exige `-insecure -dev`. Essas opções não garantem a segurança da conta.
 2. **Use uma conta de teste descartável.** Não a principal, e sem nada de valor: sem inventário, sem Prime, sem histórico de Premier ou FACEIT. Conte com a possibilidade de perdê-la.
-3. **Jogue só offline:** servidor local (`map de_dust2` no console) com bots, ou o modo Prática. Nada de partida ranqueada, servidor de comunidade, FACEIT ou Premier.
-4. Siga o [procedimento de remoção](INSTALL.md#desinstalar-depois-dos-testes) antes de mudar as opções de inicialização.
-5. O modo de pausa guarda a instalação em local-state no WarpStrike. A restauração exige esse mesmo checkout.
-6. **Nunca suba nem distribua DLLs da NVIDIA** (`nvngx_*.dll`). Elas não podem ser redistribuídas.
+3. **As outras contas Steam do mesmo PC também ficam expostas.** O ReShade e o FrameWarp ficam na pasta do jogo do CS2, então carregam para qualquer conta que abrir o CS2 ali, sejam quais forem as opções de inicialização dela. Antes de outra conta abrir o CS2, rode `scripts\toggle-reshade.ps1 -Off` (tira tudo de lá) ou `scripts\uninstall-all.ps1 -Purge`.
+4. **Jogue só offline:** servidor local (`map de_dust2` no console) com bots, ou o modo Prática. Nada de partida ranqueada, servidor de comunidade, FACEIT ou Premier.
+5. Siga o [procedimento de remoção](INSTALL.md#desinstalar-depois-dos-testes) antes de mudar as opções de inicialização.
+6. O modo de pausa guarda a instalação em local-state no WarpStrike. A restauração exige esse mesmo checkout.
+7. **Nunca suba nem distribua DLLs da NVIDIA** (`nvngx_*.dll`). Elas não podem ser redistribuídas.
 
 Verificar a integridade por si só não remove arquivos de terceiros.
 

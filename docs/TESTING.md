@@ -10,7 +10,7 @@
 
 Goal of the first round: find out how far stock FrameWarp already works in CS2 and what needs a patch. Each step depends on the one before it; stop at the first one that fails and write down what you saw.
 
-**Always:** test account, `-insecure -dev -windowed -noborder`, local server. For the server: console > `map de_dust2`, then `exec warpstrike_test` (bots stand still, infinite ammo, `fps_max 60`).
+**Always:** test account, `-insecure -dev -windowed -noborder`, local server. For the server: console > `map de_dust2`, then `exec warpstrike_test` (bots stand still, infinite ammo, `fps_max 64`, the lowest CS2 accepts).
 
 ## Steps
 
@@ -20,19 +20,19 @@ Goal of the first round: find out how far stock FrameWarp already works in CS2 a
 - **If it fails:** check that ReShade is the build *with full add-on support* and that `dxgi.dll` sits next to `cs2.exe`.
 
 ### 2. Depth shows up
-- **Do:** in ReShade, turn on the **DisplayDepth** effect.
+- **Do:** in ReShade's **Home** tab (**Início** in Portuguese), type `DisplayDepth` in the search box above the effect list and tick **DisplayDepth**. If it isn't listed, Standard effects wasn't installed: run the ReShade installer again, pick `cs2.exe`, choose *Update ReShade and effects* and tick Standard effects.
 - **Passes if:** half the screen shows the map in greyscale, near dark and far light (or the other way round), with walls and bots recognisable.
-- **If it fails** (all black, all white or frozen): in **Add-ons > Generic Depth**, look at the buffer list and try another; turn on *Copy depth buffer before clear operations*. Take a screenshot of the list.
+- **If it fails** (all black, all white or frozen): in **Add-ons > Generic Depth** (**Complementos** in Portuguese), look at the buffer list and try another; turn on *Copy depth buffer before clear operations*. Take a screenshot of the list.
 - Turn DisplayDepth off afterwards.
 
 ### 3. Panel and presenter
 - **Do:** **Home > Add-ons > XPAR**.
-- **Passes if:** the presenter starts on its own and the counter shows **GAME** near 60 and **OUT** near your monitor's refresh rate.
-- **Write down:** what the panel says about the depth source, the camera source and the HUD.
+- **Passes if:** the presenter starts on its own and the counter shows **GAME** near 64 and **OUT** near your monitor's refresh rate.
+- **Write down:** what the panel says about the depth source and its size (`Depth from ReShade (WxH)`), the motion vectors, the camera source and the HUD.
 
 ### 4. The warp shows (A/B)
-- **Do:** with `fps_max 60`, turn slowly, then fast. Switch **Show original (A/B)** on and off.
-- **Passes if:** with the warp, turning looks as smooth as the monitor's refresh rate; with the original, it looks like 60 fps.
+- **Do:** with `fps_max 64`, turn slowly, then fast. Switch **Show original (A/B)** on and off.
+- **Passes if:** with the warp, turning looks as smooth as the monitor's refresh rate; with the original, it looks like 64 fps.
 - **Write down:** judder, the image jumping, the scene bending.
 
 ### 5. The HUD stays still
@@ -52,7 +52,7 @@ Goal of the first round: find out how far stock FrameWarp already works in CS2 a
 - **Write down:** which **Uncovered screen edges** option looked best.
 
 ### 8. Latency
-- **On the counter:** turn on the latency readout under the counter and note the **XPAR** value (how much it removes or adds).
+- **On the counter:** turn on the latency readout under the counter and note the **XPAR** value. A negative value is what FrameWarp takes off the game's latency (good); blank means nothing was warped in the last second.
 - **With a phone in slow motion** (240 fps if it has it): film the mouse and the screen together, make a sharp sideways movement and count the frames between the mouse starting to move and the screen starting to turn. Do it 5 times with the warp and 5 with the original.
 
 ## Second round matrix
@@ -61,10 +61,10 @@ Only after steps 1 to 4 pass.
 
 | `fps_max` | Reflex | MSAA | Note |
 |---|---|---|---|
-| 60 | off | off | baseline |
+| 64 | off | off | baseline |
 | half the refresh rate | off | off | |
 | equal to the refresh rate | off | off | does it still help? |
-| half the refresh rate | on | off | FrameWarp says it steps back when Reflex is on |
+| half the refresh rate | on | off | blocked while ReShade is installed ([#34](https://github.com/Gui1Kk/WarpStrike/issues/34)); skip until fixed |
 | half the refresh rate | off | 4x | is depth still right? |
 
 ## What to send back
