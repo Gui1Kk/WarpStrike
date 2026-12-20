@@ -103,4 +103,14 @@ O `-Off` move a instalação registrada para `local-state\<id>` neste checkout. 
 .\scripts\uninstall-all.ps1 -Purge
 ~~~
 
+O que cada comando faz com os arquivos ao lado do `cs2.exe`:
+
+| Comando | ReShade (`dxgi.dll`, `ReShade*.ini`, `ReShade.log`, `reshade-shaders\`, caches) | WarpStrike (`FrameWarp.addon64`, `FrameWarp\`, `XPAR.addonfx`, CFG de teste, recibo) |
+|---|---|---|
+| `toggle-reshade.ps1 -Off` | Movido para `local-state\<id>` na pasta do WarpStrike | Movido para lá também |
+| `uninstall-all.ps1` | Fica onde está | Apagado (só as cópias que ele instalou) |
+| `uninstall-all.ps1 -Purge` | Apagado | Apagado |
+
+Depois de remover, o script lista o que ainda sobrou ao lado do `cs2.exe`, avisa se o `dxgi.dll` continua lá (o ReShade ainda carrega) e aponta as capturas de tela do ReShade, que ele nunca apaga. O `-Purge` também oferece, com um segundo `PURGE`, apagar `%LOCALAPPDATA%\FrameWarp`, onde o FrameWarp guarda logs e cache de shaders quando a pasta do jogo não aceita escrita. O cache compartilhado do ReShade em `%TEMP%\ReShade` só é informado, porque outros jogos podem usá-lo.
+
 O escopo é a instalação deste jogo. Caches compartilhados do sistema e do driver, pastas externas personalizadas e o build do projeto ficam fora da limpeza. Instalações sem registro precisam de revisão manual. Confira os arquivos restantes antes de retirar as opções de inicialização e verificar a integridade do jogo. Nenhuma opção garante segurança da conta.

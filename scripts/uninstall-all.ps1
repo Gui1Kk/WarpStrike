@@ -4,6 +4,29 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
 . "$PSScriptRoot\storage.ps1"
 
+# What is still next to cs2.exe, and in the per-user folders FrameWarp and ReShade may use, after a removal.
+function Show-Leftovers([string]$Bin) {
+    Write-Step 'What is left'
+    $names = @('dxgi.dll','ReShade.ini','ReShade2.ini','ReShadePreset.ini','ReShade.log','reshade-shaders','ReShadeCache',
+               'reshade-cache','FrameWarp','FrameWarp.addon64','ReprojectionDiagnostics.addon64')
+    $left = @($names | ForEach-Object { Join-Path $Bin $_ } | Where-Object { Test-PathQuiet $_ })
+    $left += @(Get-ChildItem -LiteralPath $Bin -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '\.(addon64|addonfx)$' -and $left -notcontains $_.FullName } | ForEach-Object FullName)
+    $shots = @(Get-ChildItem -LiteralPath $Bin -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.png','.jpg','.jpeg','.bmp' })
+    if ($left.Count) {
+        Write-Warn 'Still next to cs2.exe:'
+        foreach ($p in $left) { Write-Host "      $p" }
+        if ($left -contains (Join-Path $Bin 'dxgi.dll')) { Write-Warn 'dxgi.dll is still there, so ReShade still loads. Do not start CS2 on a normal account yet.' }
+    } else {
+        Write-Ok 'No ReShade or WarpStrike files left next to cs2.exe.'
+    }
+    if ($shots.Count) { Write-Warn "$($shots.Count) picture file(s) next to cs2.exe (ReShade screenshots go there). Not touched: move or delete them yourself." }
+    $fwLocal = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'FrameWarp' } else { $null }
+    if ($fwLocal -and (Test-PathQuiet $fwLocal -Folder)) { Write-Warn "FrameWarp data outside the game: $fwLocal (logs and shader cache). -Purge offers to delete it." }
+    $rsTemp = Join-Path ([IO.Path]::GetTempPath()) 'ReShade'
+    if (Test-PathQuiet $rsTemp -Folder) { Write-Warn "ReShade's shared shader cache: $rsTemp. Other games may use it; delete it yourself if you want." }
+}
+
 $bin = Find-CS2BinDir $CS2Dir $SteamPath
 if (!$bin) { throw 'CS2 folder not found.' }
 if (Test-CS2Running) { throw 'Close CS2 first.' }
@@ -55,7 +78,22 @@ if ($Purge) {
         [IO.Directory]::Delete($path,$false)
     }
     if ($parked) { Remove-StoreMetadata $store }
-    Write-Ok 'Listed installation removed. Shared caches and external locations were not touched.'
+    Write-Ok 'Listed installation removed.'
+    $fwLocal = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'FrameWarp' } else { $null }
+    if ($fwLocal -and (Test-PathQuiet $fwLocal -Folder)) {
+        Write-Step 'FrameWarp data outside the game folder'
+        $extra = @(Get-ChildItem -LiteralPath $fwLocal -Recurse -Force -ErrorAction SilentlyContinue)
+        foreach ($i in $extra) { Write-Host "      $($i.FullName)" }
+        Write-Warn 'This folder holds FrameWarp logs and shader caches for every game it ran in, not only CS2.'
+        if (@($extra | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) {
+            Write-Warn "$fwLocal contains a link or junction. Not deleting it; review it yourself."
+        } elseif ((Read-Host "Type PURGE to delete $fwLocal too, or press Enter to keep it") -ceq 'PURGE') {
+            Assert-LocalPath $fwLocal
+            [IO.Directory]::Delete($fwLocal, $true)
+            Write-Ok "Deleted $fwLocal"
+        }
+    }
+    Show-Leftovers $bin
     return
 }
 if ($parked) { throw 'Installation parked. Restore with -On for standard removal, or review -Purge -Preview.' }
@@ -86,7 +124,9 @@ foreach ($file in $owned) {
 Assert-LocalPath $layout.Receipt
 if ((Get-FileHash -LiteralPath $layout.Receipt).Hash -ne $receiptHash) { throw 'Receipt changed.' }
 [IO.File]::Delete($layout.Receipt)
-Write-Ok 'Verified WarpStrike copies removed. Inspect remaining files manually.'
+Write-Ok 'Verified WarpStrike copies removed.'
+Show-Leftovers $bin
 if (!$KeepReShade) {
-    Write-Warn 'Use the ReShade installer separately to remove ReShade. See docs\INSTALL.md before further use.'
+    Write-Warn 'This standard removal leaves ReShade in place. To remove ReShade and its settings too, run: scripts\uninstall-all.ps1 -Purge'
+    Write-Warn 'Or uninstall ReShade with its own installer. See docs\INSTALL.md before using the account to play.'
 }

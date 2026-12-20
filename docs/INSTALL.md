@@ -103,4 +103,14 @@ Close CS2. From the WarpStrike checkout, choose the command for the operation yo
 .\scripts\uninstall-all.ps1 -Purge
 ~~~
 
+What each command does to the files next to `cs2.exe`:
+
+| Command | ReShade (`dxgi.dll`, `ReShade*.ini`, `ReShade.log`, `reshade-shaders\`, caches) | WarpStrike (`FrameWarp.addon64`, `FrameWarp\`, `XPAR.addonfx`, test CFG, receipt) |
+|---|---|---|
+| `toggle-reshade.ps1 -Off` | Moved to `local-state\<id>` in the WarpStrike folder | Moved there too |
+| `uninstall-all.ps1` | Left in place | Deleted (only the copies it installed) |
+| `uninstall-all.ps1 -Purge` | Deleted | Deleted |
+
+After removing, the script lists what is still next to `cs2.exe`, warns if `dxgi.dll` is still there (ReShade still loads), and points out ReShade screenshots, which it never deletes. `-Purge` also offers, with a second `PURGE`, to delete `%LOCALAPPDATA%\FrameWarp`, where FrameWarp keeps logs and shader caches when the game folder isn't writable. ReShade's shared cache under `%TEMP%\ReShade` is only reported, since other games may use it.
+
 Shared OS and driver caches, custom external directories and project builds are outside this scope. Review unregistered installations manually. Inspect remaining files before removing launch options and verifying game files. No option guarantees account safety.
