@@ -111,7 +111,7 @@ WarpStrike/
 ├── scripts/              build, install, uninstall, toggle
 ├── docs/                 install guide, test plan, architecture, safety, references
 │   └── pt-BR/            Portuguese translation
-└── .github/              issue and pull request templates, Windows build workflow
+└── .github/              issue and pull request templates
 ```
 
 ## Roadmap

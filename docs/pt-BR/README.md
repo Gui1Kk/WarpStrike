@@ -111,7 +111,7 @@ WarpStrike/
 ├── scripts/              compilar, instalar, desinstalar, ligar/desligar
 ├── docs/                 guia de instalação, plano de testes, arquitetura, segurança, referências
 │   └── pt-BR/            esta tradução para o português
-└── .github/              modelos de issue e pull request, workflow de build no Windows
+└── .github/              modelos de issue e pull request
 ```
 
 ## Roteiro
