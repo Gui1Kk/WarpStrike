@@ -1,0 +1,55 @@
+From 87dd5c7e0a4c15dbbd7bddac594c53cccdc49556 Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:06:20 -0400
+Subject: [PATCH] Exercise XPAR against synthetic markers independently of
+ optional NVIDIA Latewarp
+
+---
+ tests/pipeline_tests.cpp | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/tests/pipeline_tests.cpp b/tests/pipeline_tests.cpp
+index abd7519..443875e 100644
+--- a/tests/pipeline_tests.cpp
++++ b/tests/pipeline_tests.cpp
+@@ -143,7 +143,8 @@ int main(int argc, char** argv) {
+     Latewarp12 latewarp;
+     wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
+     const auto dir = std::filesystem::path(exe).parent_path();
+-    if (!latewarp.initialize(renderer.device(), dir, dir / L"logs")) { std::printf("FAIL latewarp: %s\n", latewarp.status().c_str()); return 1; }
++    const bool xpar_only = argc == 2 && std::strcmp(argv[1], "--xpar") == 0;
++    if (!xpar_only && !latewarp.initialize(renderer.device(), dir, dir / L"logs")) { std::printf("FAIL latewarp: %s\n", latewarp.status().c_str()); return 1; }
+
+     const CameraBasis source{{0, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 0}};
+     Mat4 projection; std::memcpy(projection.data(), proj, sizeof(proj));
+@@ -155,6 +156,14 @@ int main(int argc, char** argv) {
+         EXPECT(kept.valid && kept.has_depth, "ingest valid=%d depth=%d", kept.valid, kept.has_depth);
+         CameraBasis target = apply_rotation(source, {0, 0, 1}, yaw, pitch, source.pos);
+         target.pos = target.pos + target.right * side;  // sideways move: parallax depends on depth
++        if (xpar_only) {
++            const Mat4 m = clip_source_to_target(projection, view_matrix(source, {}), view_matrix(target, {}));
++            const bool ok = renderer.own_warp(kept, true, false, m.data(), true);
++            EXPECT(ok, "XPAR rendered the synthetic frame");
++            renderer.finish_frame(ok, 0);
++            renderer.read_back(true, px, w, h);
++            return;
++        }
+         auto inputs = renderer.latewarp_inputs(kept, true);
+         inputs.depth_inverted = true;
+         const bool ok = latewarp.evaluate(l, inputs, first, view_matrix(target, {}), view_matrix(source, {}), projection);
+@@ -184,6 +193,15 @@ int main(int argc, char** argv) {
+     EXPECT(std::fabs(std::fabs(y1 - y0) - expected_y) < 4.0, "pitch shift magnitude");
+     EXPECT(y1 > y0, "looking up moves the scene down");
+
++    if (xpar_only) {
++        run(false, 0, 0, px, w, h, 50.0);
++        const double shift = peak(px, w, h, true, 1) - x0;
++        const double predicted = -0.05 / aspect * (W / 2.0);
++        EXPECT(std::fabs(shift - predicted) <= 1.5, "XPAR depth parallax");
++        std::printf("XPAR parallax %.1f px (expected %.1f), %d failures\n", shift, predicted, failures);
++        return failures ? 1 : 0;
++    }
++
+     // FrameWarp's own warp engine: the same yaw and pitch shifts as Latewarp, and the scene edge revealed
+     // by the turn is filled (no black band).
+     {

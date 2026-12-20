@@ -1,3 +1,4 @@
-# CS2 patches for upstream/FrameWarp, applied in this order by scripts/build.ps1.
-# One file name per line (relative to this folder). Lines starting with # are ignored.
-# Empty for now: the baseline test uses stock FrameWarp 2.5.0.
+# Applied to FrameWarp 15f6e56 in order.
+0001-d3d11-xpar-off.patch
+0002-msvc-shader-literals.patch
+0003-xpar-smoke.patch
