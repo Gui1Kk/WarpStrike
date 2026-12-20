@@ -77,7 +77,7 @@ These matter when XPAR is **on** (S3). Changing them without numbers would be gu
 ### Setup, the same for every state
 
 1. Same Windows session, power plan on High performance, same GPU driver, same monitor refresh rate. Close the browser, Discord overlay, recording software and anything else that draws over games.
-2. CS2 on the test account, `-insecure -dev`, Fullscreen Windowed, same video settings every time.
+2. CS2 on the test account, `-insecure -dev -windowed -noborder` (Fullscreen Windowed), same video settings every time.
 3. `map de_dust2`, `exec warpstrike_test`. The first time, stand somewhere with a long view and type `getpos`; it prints a `setpos ...; setang ...` line. Paste that line at the start of every run, so each one sees the same scene. Let it settle for 30 seconds.
 4. Two fps settings, each a separate set of runs:
    - `fps_max 0` (uncapped): shows CPU and GPU cost.
