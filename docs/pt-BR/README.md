@@ -68,10 +68,10 @@ Detalhes em [docs/ARCHITECTURE.md](../ARCHITECTURE.md).
 ## Requisitos
 
 - Windows 10 1703+ ou Windows 11, com o agendamento de GPU acelerado por hardware ligado
-- CS2 em DirectX 11 (o padrão, sem `-vulkan`), no modo **Tela cheia em janela**
+- CS2 em DirectX 11 (o padrão, sem `-vulkan`), no modo **Tela cheia em janela** (forçado pelo `-windowed -noborder`, abaixo)
 - [ReShade](https://reshade.me) 6.x **com suporte completo a add-ons**, instalado para o `cs2.exe`
 - Microsoft Visual C++ Redistributable 2015–2022 (x64)
-- Opções de inicialização **`-insecure -dev`**
+- Opções de inicialização **`-insecure -dev -windowed -noborder`**: o `-insecure -dev` é obrigatório por segurança; o `-windowed -noborder` abre o CS2 numa janela sem borda, que é a tela cheia em janela na resolução da sua área de trabalho
 - Para compilar: Visual Studio 2022 (MSVC x64), CMake 3.24+ e Git
 
 ## Instalação
@@ -87,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1 -FrameWarpDir "
 Depois coloque nas opções de inicialização da conta de teste:
 
 ```
--insecure -dev
+-insecure -dev -windowed -noborder
 ```
 
 ## Desinstalação

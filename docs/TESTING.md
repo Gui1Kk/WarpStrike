@@ -10,12 +10,12 @@
 
 Goal of the first round: find out how far stock FrameWarp already works in CS2 and what needs a patch. Each step depends on the one before it; stop at the first one that fails and write down what you saw.
 
-**Always:** test account, `-insecure -dev`, local server. For the server: console > `map de_dust2`, then `exec warpstrike_test` (bots stand still, infinite ammo, `fps_max 60`).
+**Always:** test account, `-insecure -dev -windowed -noborder`, local server. For the server: console > `map de_dust2`, then `exec warpstrike_test` (bots stand still, infinite ammo, `fps_max 60`).
 
 ## Steps
 
 ### 1. ReShade loads
-- **Do:** start CS2. Press **Home**.
+- **Do:** start CS2. Check in Settings > Video that the display mode reads **Fullscreen Windowed** (the `-windowed -noborder` launch options should set it). Press **Home**.
 - **Passes if:** the ReShade menu opens and the **Add-ons** tab lists **XPAR** (FrameWarp).
 - **If it fails:** check that ReShade is the build *with full add-on support* and that `dxgi.dll` sits next to `cs2.exe`.
 

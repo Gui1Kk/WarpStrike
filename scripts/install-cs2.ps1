@@ -87,6 +87,9 @@ if ($opts.Count -eq 0) {
         $hasDev = $o.LaunchOptions -match '(^|\s)-dev(\s|$)'
         if ($hasInsecure -and $hasDev) { Write-Ok "Steam user $($o.User): $($o.LaunchOptions)" }
         else { Write-Warn "Steam user $($o.User) is missing -insecure -dev: '$($o.LaunchOptions)'. Add both before starting CS2 with ReShade." }
+        if ($o.LaunchOptions -notmatch '(^|\s)-windowed(\s|$)' -or $o.LaunchOptions -notmatch '(^|\s)-noborder(\s|$)') {
+            Write-Warn "Steam user $($o.User): add -windowed -noborder too, so CS2 starts in Fullscreen Windowed (or set it in Settings > Video)."
+        }
     }
 }
 

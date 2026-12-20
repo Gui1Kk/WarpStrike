@@ -23,10 +23,10 @@ There are two ways in. **A** is the fastest for a first test: it uses the prebui
 3. **Visual C++ 2015–2022 x64:** install `vc_redist.x64.exe` from Microsoft if you don't have it.
 4. **CS2 launch options** (Steam > CS2 > Properties > General), on the test account:
    ```
-   -insecure -dev
+   -insecure -dev -windowed -noborder
    ```
-   No `-vulkan`: the target is DirectX 11.
-5. **In game** (Video): display mode **Fullscreen Windowed**. For the first test, turn **NVIDIA Reflex off** and **MSAA off** (or use CMAA2). That removes two variables; they get tested later.
+   `-insecure -dev` are the safety options from the risk notice. `-windowed -noborder` make CS2 start as a window without borders, which is what Fullscreen Windowed is; Valve lists both for Source 2, with `-noborder` marked as still to be confirmed for CS2 ([Command line options (Source 2)](https://developer.valvesoftware.com/wiki/Command_line_options_(Source_2))). If the window doesn't cover the whole screen, add your monitor's resolution, for example `-w 2560 -h 1440`. No `-vulkan`: the target is DirectX 11.
+5. **In game** (Video): check that display mode reads **Fullscreen Windowed**; if it doesn't, set it there. For the first test, turn **NVIDIA Reflex off** and **MSAA off** (or use CMAA2). That removes two variables; they get tested later.
 
 ## 1. Install ReShade
 
@@ -69,7 +69,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1
 
 ## 3. First start
 
-1. Start CS2 from Steam (with `-insecure -dev`). ReShade's banner should appear at the top.
+1. Start CS2 from Steam (with `-insecure -dev -windowed -noborder`). ReShade's banner should appear at the top.
 2. Close CS2 once, then paste `profiles\cs2\FrameWarp.ini` into the `[FrameWarp]` section of `ReShade.ini` in `game\bin\win64`. That turns on the FPS counter and the logs. (FrameWarp resets to its defaults the first time each version starts, so the profile goes in after that.)
 3. Follow the [test plan](TESTING.md).
 

@@ -23,10 +23,10 @@ São dois caminhos. O **A** é o mais rápido para o primeiro teste, porque usa 
 3. **Visual C++ 2015–2022 x64:** se ainda não tiver, instale pelo site da Microsoft (`vc_redist.x64.exe`).
 4. **Opções de inicialização do CS2** (Steam > CS2 > Propriedades > Geral), na conta de teste:
    ```
-   -insecure -dev
+   -insecure -dev -windowed -noborder
    ```
-   Sem `-vulkan`: o alvo é o DirectX 11.
-5. **No jogo** (Vídeo): modo de exibição **Tela cheia em janela**. Para o primeiro teste, deixe **NVIDIA Reflex desligado** e **MSAA desligado** (ou CMAA2). Isso tira duas variáveis da frente; depois testamos com eles ligados.
+   O `-insecure -dev` são as opções de segurança do aviso de risco. O `-windowed -noborder` faz o CS2 abrir numa janela sem bordas, que é o que a tela cheia em janela é; a Valve lista os dois para o Source 2, com o `-noborder` ainda marcado como "a confirmar" no CS2 ([Command line options (Source 2)](https://developer.valvesoftware.com/wiki/Command_line_options_(Source_2))). Se a janela não cobrir a tela toda, acrescente a resolução do monitor, por exemplo `-w 2560 -h 1440`. Sem `-vulkan`: o alvo é o DirectX 11.
+5. **No jogo** (Vídeo): confira se o modo de exibição está em **Tela cheia em janela**; se não estiver, ajuste lá. Para o primeiro teste, deixe **NVIDIA Reflex desligado** e **MSAA desligado** (ou CMAA2). Isso tira duas variáveis da frente; depois testamos com eles ligados.
 
 ## 1. Instalar o ReShade
 
@@ -69,7 +69,7 @@ O `build.ps1` baixa o SDK do DLSS da NVIDIA uma vez (o build do FrameWarp exige 
 
 ## 3. Primeira abertura
 
-1. Abra o CS2 pela Steam (com `-insecure -dev`). No canto deve aparecer a faixa do ReShade.
+1. Abra o CS2 pela Steam (com `-insecure -dev -windowed -noborder`). No canto deve aparecer a faixa do ReShade.
 2. Feche o CS2 uma vez e cole o conteúdo de `profiles\cs2\FrameWarp.ini` na seção `[FrameWarp]` do `ReShade.ini` em `game\bin\win64`. Isso liga o contador de FPS e os logs. (O FrameWarp volta aos padrões na primeira abertura de cada versão, por isso o perfil entra depois.)
 3. Siga o [plano de testes](TESTING.md).
 

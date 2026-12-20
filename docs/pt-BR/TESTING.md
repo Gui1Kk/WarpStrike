@@ -10,12 +10,12 @@ Objetivo da primeira rodada: saber até onde o FrameWarp original já funciona n
 > [!CAUTION]
 > Só na conta de teste descartável, com `-insecure -dev`, em servidor local. Ao terminar, desinstale tudo (`scripts\uninstall-all.ps1`). Leia o [aviso de risco](DISCLAIMER.md).
 
-**Sempre:** conta de teste, `-insecure -dev`, servidor local. Para o servidor: console > `map de_dust2`, depois `exec warpstrike_test` (deixa os bots parados, munição infinita e `fps_max 60`).
+**Sempre:** conta de teste, `-insecure -dev -windowed -noborder`, servidor local. Para o servidor: console > `map de_dust2`, depois `exec warpstrike_test` (deixa os bots parados, munição infinita e `fps_max 60`).
 
 ## Passo a passo
 
 ### 1. O ReShade carrega
-- **Faça:** abra o CS2. Aperte **Home**.
+- **Faça:** abra o CS2. Confira em Configurações > Vídeo se o modo de exibição está em **Tela cheia em janela** (o `-windowed -noborder` deve deixar assim). Aperte **Home**.
 - **Passa se:** o menu do ReShade abre e a aba **Add-ons** lista o **XPAR** (FrameWarp).
 - **Se falhar:** confira se o ReShade é a versão *with full add-on support* e se o `dxgi.dll` está ao lado do `cs2.exe`.
 
