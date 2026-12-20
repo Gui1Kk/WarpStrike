@@ -6,6 +6,7 @@ version: 2
 updates:
   - package-ecosystem: "gitsubmodule"
     directory: "/"
+    target-branch: "dev"   # like every other pull request (see CONTRIBUTING.md)
     schedule:
       interval: "weekly"
       day: "monday"
