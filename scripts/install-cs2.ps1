@@ -136,6 +136,7 @@ $opts = @(Get-CS2LaunchOptions $SteamPath)
 if ($opts.Count -eq 0) {
     Write-Warn "Couldn't read CS2's launch options. Make sure they include -insecure -dev before starting the game."
 } else {
+    $unsafe = @()
     # One line per Steam account on this PC. Only the test account needs these options;
     # the others must simply never start CS2 while WarpStrike is installed.
     foreach ($o in $opts) {
@@ -144,12 +145,19 @@ if ($opts.Count -eq 0) {
         $lacking = @('-insecure','-dev','-windowed','-noborder' | Where-Object { $o.LaunchOptions -notmatch "(^|\s)$([regex]::Escape($_))(\s|$)" })
         if (-not $lacking.Count) { Write-Ok "${who}: $shown" }
         elseif ($lacking -contains '-insecure' -or $lacking -contains '-dev') {
-            Write-Warn "${who}: $shown  -> missing $($lacking -join ' '). Don't start CS2 on this account while WarpStrike is installed."
+            Write-Warn "${who}: $shown  -> missing $($lacking -join ' ')."
+            $unsafe += $who
         } else {
             Write-Warn "${who}: $shown  -> missing $($lacking -join ' ') (or set Fullscreen Windowed in Video settings)."
         }
     }
     Write-Host "    Use the account that shows OK for testing."
+    if ($unsafe.Count) {
+        Write-Host ""
+        Write-Host "    ReShade and FrameWarp sit in CS2's game folder, so they load for EVERY Steam account on this PC," -ForegroundColor Red
+        Write-Host "    whatever its launch options. Don't start CS2 on $($unsafe -join ', ') until you have run" -ForegroundColor Red
+        Write-Host "    scripts\toggle-reshade.ps1 -Off (moves it all out) or scripts\uninstall-all.ps1 -Purge. Launch options don't protect them." -ForegroundColor Red
+    }
 }
 
 Write-Step "Finding FrameWarp"
@@ -227,4 +235,6 @@ try {
     throw
 }
 Write-Ok "Installed. Receipt: $($layout.Receipt)"
+Write-Warn "ReShade and FrameWarp now load for every Steam account on this PC. Start CS2 only on the test account, with -insecure -dev,"
+Write-Warn "Before any other account starts CS2: scripts\toggle-reshade.ps1 -Off, or scripts\uninstall-all.ps1 -Purge."
 Write-Warn "Confirm full add-on support separately. Follow docs\TESTING.md and docs\INSTALL.md for removal."
