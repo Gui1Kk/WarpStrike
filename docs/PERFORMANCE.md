@@ -9,20 +9,23 @@
 2. **Behaviour changes only when the warp is switched on.**
 3. **When on, it costs as little as possible.**
 
+> [!WARNING]
+> **The baseline is WarpStrike off, with ReShade installed.** ReShade, which this version needs, can cost a little performance and latency just by being loaded. So every comparison of this ReShade-based version (everything before the planned Reflex 2 work) is **WarpStrike on (S3) against WarpStrike off (S2)**, with ReShade installed in both. The clean game (S0) is measured only as a reference, to show what ReShade costs by itself; a result against S0 is never reported as WarpStrike's cost or gain.
+
 No number in this document has been measured yet. Everything below is either what the code does (read from the source) or how to measure it.
 
 ## What "off" can and can't mean
 
 There are four states, and they are not the same thing:
 
-| State | What is in CS2 | Can it equal S0? |
+| State | What is in CS2 | Role |
 |---|---|---|
-| **S0** uninstalled | nothing (after `uninstall-all.ps1` and a file check in Steam) | it is the baseline |
+| **S0** uninstalled | nothing (after `uninstall-all.ps1` and a file check in Steam) | reference only: the clean game |
 | **S1** ReShade only | ReShade with add-on support, no FrameWarp | not exactly: ReShade wraps every Direct3D 11 call the game makes, with or without add-ons. Its own cost is outside WarpStrike's control. |
-| **S2** loaded, XPAR off | ReShade + FrameWarp, the XPAR checkbox unticked | the target is "S1 within run-to-run noise": FrameWarp must add nothing measurable on top of ReShade |
-| **S3** on | XPAR ticked, warp running | must cost as little as possible; the cost is reported, not hidden |
+| **S2** loaded, XPAR off | ReShade + FrameWarp, the XPAR checkbox unticked | **the baseline.** Must equal S1 within run-to-run noise: FrameWarp off adds nothing on top of ReShade |
+| **S3** on | XPAR ticked, warp running | compared against S2; must cost as little as possible, and the cost is reported, not hidden |
 
-So "the same as uninstalled" is only literally true for S0, and that is why the safe way to play is uninstalling, not switching off. What WarpStrike can guarantee is that S2 adds nothing measurable on top of S1, and the measurements below check that.
+So "the same as uninstalled" is only literally true for S0, and that is why the safe way to play is uninstalling, not switching off. What WarpStrike can guarantee is that S2 adds nothing measurable on top of S1, and every result about WarpStrike itself is S3 against S2.
 
 ## Code review of FrameWarp 2.5.0 (what runs in each state)
 
@@ -89,7 +92,7 @@ Run the PresentMon console app (the file is named like `PresentMon-2.x.x-x64.exe
 PresentMon-2.x.x-x64.exe --process_name cs2.exe --process_name FrameWarpPresenter.exe --delay 5 --timed 60 --terminate_after_timed --output_file C:\WarpStrike\captures\s2_1.csv
 ```
 
-Name the files `<state>_<run>.csv`: `s0_1.csv`, `s0_2.csv`, `s0_3.csv`, `s1_1.csv` ... Record **three runs per state**, and alternate the order (S0, S2, S0, S2 ...) so that heat and background tasks don't favour one state. Changing state means closing CS2:
+Name the files `<state>_<run>.csv`: `s2_1.csv`, `s2_2.csv`, `s3_1.csv` ... Record **three runs per state**, and alternate the order (S2, S3, S2, S3 ...) so that heat and background tasks don't favour one state. S2 and S3 are the runs that matter, and switching between them needs only the XPAR checkbox, no restart. S1 checks the patch; S0 is optional, a reference. Changing state means closing CS2:
 
 - **S0:** `scripts\uninstall-all.ps1`, verify game files.
 - **S1:** ReShade installed, FrameWarp not (`install-cs2.ps1` not run, or `install-cs2.ps1 -Uninstall`).
@@ -102,9 +105,11 @@ Then summarise:
 powershell -ExecutionPolicy Bypass -File scripts\compare-presentmon.ps1 -Path C:\WarpStrike\captures\*.csv
 ```
 
-It prints, per capture and per state: average fps, 1% and 0.1% lows, 99th percentile frame time, frame time standard deviation (pacing), time between display changes, display latency, input-to-photon latency, PC latency when available, and the present modes seen.
+The baseline is `s2` unless you pass `-Baseline`. It prints, per capture and per state, then each state's difference from the baseline (`s0` marked as a reference): average fps, 1% and 0.1% lows, 99th percentile frame time, frame time standard deviation (pacing), time between display changes, display latency, input-to-photon latency, PC latency when available, and the present modes seen.
 
 ### Acceptance criteria
+
+**S3 against S2** (WarpStrike on against off, ReShade in both): the result that describes WarpStrike. See the S3 criteria below.
 
 **S2 against S1** (FrameWarp loaded and off must add nothing measurable):
 
@@ -113,7 +118,7 @@ It prints, per capture and per state: average fps, 1% and 0.1% lows, 99th percen
 - `PresentMode` for `cs2.exe`: the same as S1 in every run.
 - No `FrameWarpPresenter.exe` frames, or none displayed (the overlay is hidden).
 
-**S1 against S0** (ReShade's own cost): reported as is. If it fails the same thresholds, the only fix is not loading ReShade, which is S0.
+**S1 or S2 against S0** (ReShade's own cost): a reference, reported as is and labelled as ReShade's cost. It is never a pass or fail for WarpStrike. If it is too high for someone, the only fix is not loading ReShade, which is S0.
 
 **S3** (warp on), reported against S2:
 
@@ -121,4 +126,4 @@ It prints, per capture and per state: average fps, 1% and 0.1% lows, 99th percen
 - `FrameWarpPresenter.exe`: `MsBetweenDisplayChange` should match the refresh interval, with a small standard deviation.
 - Latency: FrameWarp's own readout under its counter, PC latency if Reflex is on, and the phone test from the test plan.
 
-Write the results into a short table in a test report issue, with the hardware and settings. Only numbers from these runs go into the README or the announcement.
+Write the results into a short table in a test report issue, with the hardware and settings. Only numbers from these runs go into the README or the announcement, and they are always S3 against S2.

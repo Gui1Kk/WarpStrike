@@ -7,12 +7,17 @@
 # then each state gives one line with the mean of its runs and the spread (max - min) of the average fps, which is the
 # run-to-run noise the acceptance criteria compare against.
 #
+# The baseline is s2 (WarpStrike installed, XPAR off, ReShade loaded): ReShade has a cost of its own, so WarpStrike is judged
+# as s3 (on) against s2 (off), with ReShade in both. s0 (the clean game) is shown only as a reference for ReShade's own cost.
+# Each state's difference from the baseline is printed last.
+#
 # Frame times come from MsBetweenPresents. "1% low" is the fps of the 99th percentile frame time, "0.1% low" of the 99.9th
 # (the way CapFrameX reports P1 and P0.1). Latency columns are averaged where PresentMon wrote numbers (it writes NA when
 # it can't measure them).
 param(
     [Parameter(Mandatory = $true)][string[]]$Path,
-    [string]$Process
+    [string]$Process,
+    [string]$Baseline = "s2"   # the state the others are compared with (see docs/PERFORMANCE.md)
 )
 $ErrorActionPreference = "Stop"
 
@@ -95,3 +100,34 @@ $states = foreach ($g in ($results | Group-Object State, Process)) {
     }
 }
 $states | Sort-Object Process, State | Format-Table -AutoSize | Out-String -Width 400 | Write-Host
+
+function Get-Delta([double]$value, [double]$base) {
+    if ([double]::IsNaN($value) -or [double]::IsNaN($base) -or $base -eq 0) { return "" }
+    $pct = 100.0 * ($value - $base) / $base
+    return ("{0:+0.00;-0.00;0.00}%" -f $pct)
+}
+Write-Host "Difference from the baseline '$Baseline' (WarpStrike off, ReShade loaded)" -ForegroundColor Cyan
+$baseRows = @($states | Where-Object { $_.State -ieq $Baseline })
+if ($baseRows.Count -eq 0) {
+    Write-Host "    No '$Baseline' captures found. Name the WarpStrike-off runs ${Baseline}_1.csv, ${Baseline}_2.csv ..., or pass -Baseline." -ForegroundColor Yellow
+} else {
+    $deltas = foreach ($st in ($states | Where-Object { $_.State -ine $Baseline })) {
+        $b = $baseRows | Where-Object { $_.Process -eq $st.Process } | Select-Object -First 1
+        if (-not $b) { continue }
+        $role = if ($st.State -ieq "s0") { "reference only: clean game, no ReShade" } elseif ($st.State -ieq "s1") { "ReShade alone (checks that XPAR off adds nothing)" } elseif ($st.State -ieq "s3") { "WarpStrike on: the result" } else { "" }
+        [pscustomobject]@{
+            State        = $st.State
+            Process      = $st.Process
+            Role         = $role
+            AvgFps       = Get-Delta $st.AvgFps $b.AvgFps
+            Low1Fps      = Get-Delta $st.Low1Fps $b.Low1Fps
+            Low01Fps     = Get-Delta $st.Low01Fps $b.Low01Fps
+            FrameTimeP99 = Get-Delta $st.FrameTimeP99 $b.FrameTimeP99
+            FrameTimeStdev = Get-Delta $st.FrameTimeStdev $b.FrameTimeStdev
+            DisplayLatMs = Get-Delta $st.DisplayLatMs $b.DisplayLatMs
+            BaseSpreadFps = $b.AvgFpsSpread
+        }
+    }
+    if ($deltas) { $deltas | Sort-Object Process, State | Format-Table -AutoSize | Out-String -Width 400 | Write-Host }
+    Write-Host "BaseSpreadFps is the baseline's own run-to-run spread in average fps: a difference smaller than that is noise."
+}
