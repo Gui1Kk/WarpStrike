@@ -1,73 +1,77 @@
+<div align="center">
+
 # WarpStrike
 
-**Frame warp for Counter-Strike 2.** Late camera reprojection, the idea behind NVIDIA Reflex 2 Frame Warp, brought to CS2's DirectX 11 renderer through a ReShade add-on.
+**Frame warp for Counter-Strike 2.**<br>
+Late camera reprojection, the idea behind NVIDIA Reflex 2 Frame Warp, on CS2's DirectX 11 renderer, through a ReShade add-on.
 
-English | [Português (Brasil)](README.pt-BR.md)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+![Platform: Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
+![Game: CS2 on DirectX 11](https://img.shields.io/badge/CS2-DirectX%2011-orange)
+[![Built on FrameWarp 2.5.0](https://img.shields.io/badge/built%20on-FrameWarp%202.5.0-555)](https://github.com/xPoiler/Reshade-Asynchronous-Reprojection)
+![Status: experimental, untested in game](https://img.shields.io/badge/status-experimental%2C%20untested%20in%20game-red)
 
-> [!WARNING]
-> **Offline and `-insecure` only.** WarpStrike loads ReShade with full add-on support into CS2. Never start CS2 with it installed unless the launch options include `-insecure`, and never on an account you care about. Valve has banned players for latency tools that hook CS2's rendering (AMD Anti-Lag+, 2023). Use a separate test account, local servers with bots, and the toggle script before you go back to normal play. See [docs/SAFETY.md](docs/SAFETY.md).
+English | [Português (Brasil)](docs/pt-BR/README.md)
 
-> [!IMPORTANT]
-> **Status: experimental, not yet tested in game.** Nothing here has been confirmed working in CS2 yet. The first milestone is the test plan in [docs/TESTING.pt-BR.md](docs/TESTING.pt-BR.md).
+</div>
 
-## What it does
+> [!CAUTION]
+> **Offline experiment.** Read the [risk notice](DISCLAIMER.md) before installing. Use a disposable test account with nothing of value and a local server with bots. Never join online matches, Premier or FACEIT. Launch options cannot guarantee account safety. This project comes without warranty.
 
-Every time your display refreshes, the newest frame CS2 rendered is moved to where your camera points *now*, using your latest mouse input and the scene's depth. A game at 120 fps on a 240 Hz monitor then turns at 240 Hz, and the delay between moving the mouse and seeing the view turn gets shorter.
+WarpStrike tests whether CS2 on DirectX 11 can respond sooner to mouse movement. ReShade supplies a rendered frame and depth data. XPAR, FrameWarp's default engine, reprojects the image using the latest camera orientation. The challenge in CS2 is to keep the crosshair, HUD and weapon steady while the scene moves.
 
-The HUD (Panorama) and the viewmodel (your weapon and hands) must not move with the world. Handling them correctly is most of the CS2-specific work.
+## What has been verified
 
-## How it is built
+| Component | Local evidence on Windows |
+|---|---|
+| Release x64 build | FrameWarp 2.5.0 at `15f6e56` with the [patches](patches/README.md) from `dev` and 148 embedded shaders |
+| D3D11 → D3D12 transport | Synthetic textures matched pixel for pixel |
+| XPAR | `pipeline_tests.exe --xpar` passed the identity, rotation and parallax checks |
+| NVIDIA Latewarp | The optional comparison stopped because `nvngx_latewarp.dll` was missing. XPAR runs without it |
+| Installation and removal | Tested with mock files in temporary directories |
+| CS2 | In-game validation and measurements of FPS, latency and frame pacing are still pending |
 
-WarpStrike does not start from scratch. It packages and adapts **[FrameWarp](https://github.com/xPoiler/Reshade-Asynchronous-Reprojection)** by xPoiler (GPL-3.0), an open-source asynchronous reprojection add-on for ReShade that already supports DirectX 11 games without DLSS, using ReShade's depth buffer and the game's own camera or motion found on the GPU.
+## First offline test
 
-| Part | Where | What |
-|---|---|---|
-| Reprojection engine | `upstream/FrameWarp` (git submodule, pinned to 2.5.0) | FrameWarp's add-on and presenter, unchanged |
-| CS2 patches | `patches/` | Changes to FrameWarp that CS2 needs, applied at build time (none yet; added once testing shows what breaks) |
-| CS2 profile | `profiles/cs2/` | Recommended FrameWarp settings for CS2 |
-| Test configs | `cfg/` | Console configs for an offline test server |
-| Scripts | `scripts/` | Build, install into CS2, and switch ReShade on or off |
-| Docs | `docs/` | Architecture, install guide, test plan, safety, references |
+Read the [installation guide](docs/INSTALL.md) and [test plan](docs/TESTING.md). Use Windows 10 or 11, DirectX 11, ReShade 6.x with full add-on support and the Visual C++ x64 Redistributable. Set `-insecure -dev -windowed -noborder` on the test account and verify **Fullscreen Windowed** in the video settings.
 
-Why not port Reflex2Warp, the mod in the news? It needs DirectX 12, DLSS and NVIDIA's `nvngx_latewarp.dll`. CS2 has none of these. See [docs/REFERENCES.md](docs/REFERENCES.md).
-
-## Requirements
-
-- Windows 10 1703+ or Windows 11, with Hardware-accelerated GPU scheduling on
-- CS2 on DirectX 11 (the default; no `-vulkan`), in **fullscreen windowed** mode
-- [ReShade](https://reshade.me) 6.x **with full add-on support**, installed for `cs2.exe`
-- Microsoft Visual C++ Redistributable 2015–2022 (x64)
-- Launch options including `-insecure`
-- To build from source: Visual Studio 2022 (MSVC x64), CMake 3.24+, Git
-
-## Quick start
-
-Full steps in Portuguese: [docs/INSTALL.pt-BR.md](docs/INSTALL.pt-BR.md).
+To test the patches, build `dev` with Git, CMake 3.24+ and Visual Studio 2022 with x64 C++ support. Use a dedicated checkout outside the game folder. The build script resets the submodule and discards local changes inside it. The first build downloads the DLSS SDK required for compilation.
 
 ```powershell
-git clone --recursive https://github.com/Gui1Kk/WarpStrike
+git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike
 cd WarpStrike
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1
+.\scripts\build.ps1
 ```
 
-Before playing online again:
+With the game closed and ReShade installed, run `.\scripts\install-cs2.ps1`. The original FrameWarp distribution is a reference build without the patches. For an extracted WarpStrike package, run `.\scripts\install-cs2.ps1 -FrameWarpDir .\framewarp` from the package root.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Off
-```
+## Pause, restore or remove
 
-## Roadmap
+Close CS2 and choose one operation. Use the same WarpStrike checkout for each command.
 
-1. **Baseline:** stock FrameWarp in CS2 offline. Does ReShade see the depth buffer? Does the presenter hold the refresh rate?
-2. **HUD:** keep Panorama still. FrameWarp lists DirectX 11 games that draw the HUD straight onto the back buffer as a gap, and CS2 may be one of them.
-3. **Viewmodel:** hold the weapon and hands still, by depth or by draw call.
-4. **Edges:** tune what fills the screen edge on fast flicks.
-5. **Measure:** compare latency and smoothness with and without the warp, with recordings.
-6. **Release:** binaries, a short video, and the posts.
+| Goal | Command |
+|---|---|
+| Check status | `.\scripts\toggle-reshade.ps1 -Status` |
+| Store the installation outside the game | `.\scripts\toggle-reshade.ps1 -Off` |
+| Restore without rebuilding or reinstalling | `.\scripts\toggle-reshade.ps1 -On` |
+| Remove only verified WarpStrike copies | `.\scripts\uninstall-all.ps1` |
+| Preview full removal | `.\scripts\uninstall-all.ps1 -Purge -Preview` |
+| Remove the active or stored installation | `.\scripts\uninstall-all.ps1 -Purge` |
+
+Pausing stores files in `local-state\<id>` inside the project, outside Git. Keep that folder to restore the installation. Standard removal requires restoring first and leaves ReShade for its own installer. **Confirming `PURGE` also deletes the listed presets, effects, captures and local caches.** Back up anything you want to keep first. Shared caches and custom external paths are outside its scope. Follow the [removal procedure](docs/INSTALL.md#uninstall-after-testing) when testing ends.
+
+## Measurement and contributions
+
+Compare XPAR enabled versus disabled with ReShade loaded in both runs. To estimate residual overhead, compare disabled XPAR against ReShade alone. The `-Off` command removes the loader and changes the baseline. *Show original* is a visual comparison.
+
+See the [PresentMon protocol](docs/PERFORMANCE.md), [architecture](docs/ARCHITECTURE.md) and [references](docs/REFERENCES.md). Target `dev` for pull requests and follow the [contribution guide](CONTRIBUTING.md). Redact personal details from reports and use the [private reporting channel](SECURITY.md) for security issues.
 
 ## Credits and licence
 
-WarpStrike is GPL-3.0, because it builds on FrameWarp. Third-party licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+WarpStrike is GPL-3.0 because it builds on FrameWarp. Third-party licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-FrameWarp is by xPoiler. WarpStrike is an independent project and is not affiliated with or endorsed by Valve, NVIDIA, the ReShade project or xPoiler. Counter-Strike is a trademark of Valve Corporation. NVIDIA and Reflex are trademarks of NVIDIA Corporation.
+- [FrameWarp](https://github.com/xPoiler/Reshade-Asynchronous-Reprojection) by xPoiler: the reprojection engine.
+- [ReShade](https://reshade.me) by crosire: the add-on host.
+- [Reflex2Warp](https://github.com/JeanueOW/reflex2warp) by JeanueOW, and chasmlol's Latewarp research: reference only, no code copied.
+
+WarpStrike is an independent project, not affiliated with or endorsed by Valve, NVIDIA, the ReShade project or xPoiler. Counter-Strike is a trademark of Valve Corporation. NVIDIA and Reflex are trademarks of NVIDIA Corporation.

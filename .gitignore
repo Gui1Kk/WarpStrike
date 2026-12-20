@@ -8,3 +8,6 @@ nvngx_*.dll
 /captures/
 *.log
 .vs/
+
+# Reversible local installation storage (includes user presets and binaries)
+/local-state/
