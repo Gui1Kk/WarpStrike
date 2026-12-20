@@ -1,6 +1,6 @@
 name: Test report
 description: Result of a WarpStrike test in CS2 (offline, -insecure -dev, disposable test account)
-labels: [test-report]
+labels: ["type: test-report"]
 body:
   - type: checkboxes
     id: safety

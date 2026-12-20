@@ -4,6 +4,8 @@
 
 Thanks for helping. Read [DISCLAIMER.md](DISCLAIMER.md) first: every test runs on a disposable account, with `-insecure -dev`, offline, and ends with `scripts\uninstall-all.ps1`.
 
+**Issues** use a small set of labels: `type:` (what kind of work), `area:` (which part), `priority:` and `status:` (for example `status: blocked` or `status: needs-test`). Milestones follow the roadmap, from M0 (setup and docs) to M5 (public release).
+
 **Test reports** are the most useful contribution right now. Follow [docs/TESTING.md](docs/TESTING.md) and open an issue with the **Test report** template. Attach `ReShade.log`, FrameWarp's logs and, if you can, screenshots or a short clip.
 
 **Code and patches:**
