@@ -1,0 +1,18 @@
+# Dependabot: what this repository depends on.
+# - gitsubmodule: upstream/FrameWarp. A pull request from Dependabot here only proposes moving the pin to FrameWarp's newest
+#   commit. Merge it only after checking that patches/ still applies and the test plan passes: the pin is deliberate.
+# There is no npm, pip, NuGet or other package manifest in the repository, so no other ecosystem is listed.
+version: 2
+updates:
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    target-branch: "dev"   # like every other pull request (see CONTRIBUTING.md)
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "type: chore"
+      - "area: framewarp-patch"
+    commit-message:
+      prefix: "deps"
+    open-pull-requests-limit: 1
