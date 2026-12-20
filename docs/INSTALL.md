@@ -26,7 +26,7 @@ Path A uses the stock release. Path B applies repository patches. Check for exis
    -insecure -dev -windowed -noborder
    ```
    `-insecure -dev` are the safety options from the risk notice. `-windowed -noborder` make CS2 start as a window without borders, which is what Fullscreen Windowed is; Valve lists both for Source 2, with `-noborder` marked as still to be confirmed for CS2 ([Command line options (Source 2)](https://developer.valvesoftware.com/wiki/Command_line_options_(Source_2))). If the window doesn't cover the whole screen, add your monitor's resolution, for example `-w 2560 -h 1440`. No `-vulkan`: the target is DirectX 11.
-5. **In game** (Video): check that display mode reads **Fullscreen Windowed**; if it doesn't, set it there. For the first test, turn **NVIDIA Reflex off** and **MSAA off** (or use CMAA2). That removes two variables; they get tested later.
+5. **In game** (Video): check that display mode reads **Fullscreen Windowed**; if it doesn't, set it there. With ReShade installed, CS2 shows Reflex as unavailable anyway ([#34](https://github.com/Gui1Kk/WarpStrike/issues/34)). For the first test, turn **NVIDIA Reflex off** and **MSAA off** (or use CMAA2). That removes two variables; they get tested later.
 
 ## 1. Install ReShade
 

@@ -64,7 +64,7 @@ Só depois que os passos 1 a 4 passarem.
 | 60 | off | off | linha de base |
 | metade do monitor | off | off | |
 | igual ao monitor | off | off | ainda ajuda? |
-| metade do monitor | on | off | o FrameWarp diz que se afasta quando o Reflex está ligado |
+| metade do monitor | on | off | bloqueado enquanto o ReShade estiver instalado ([#34](https://github.com/Gui1Kk/WarpStrike/issues/34)); pule até corrigir |
 | metade do monitor | off | 4x | a profundidade continua certa? |
 
 ## O que me mandar

@@ -26,7 +26,7 @@ O caminho A usa a versão original. O B aplica os patches do repositório. Revis
    -insecure -dev -windowed -noborder
    ```
    O `-insecure -dev` são as opções de segurança do aviso de risco. O `-windowed -noborder` faz o CS2 abrir numa janela sem bordas, que é o que a tela cheia em janela é; a Valve lista os dois para o Source 2, com o `-noborder` ainda marcado como "a confirmar" no CS2 ([Command line options (Source 2)](https://developer.valvesoftware.com/wiki/Command_line_options_(Source_2))). Se a janela não cobrir a tela toda, acrescente a resolução do monitor, por exemplo `-w 2560 -h 1440`. Sem `-vulkan`: o alvo é o DirectX 11.
-5. **No jogo** (Vídeo): confira se o modo de exibição está em **Tela cheia em janela**; se não estiver, ajuste lá. Para o primeiro teste, deixe **NVIDIA Reflex desligado** e **MSAA desligado** (ou CMAA2). Isso tira duas variáveis da frente; depois testamos com eles ligados.
+5. **No jogo** (Vídeo): confira se o modo de exibição está em **Tela cheia em janela**; se não estiver, ajuste lá. Com o ReShade instalado, o CS2 mostra o Reflex como indisponível de qualquer jeito ([#34](https://github.com/Gui1Kk/WarpStrike/issues/34)). Para o primeiro teste, deixe **NVIDIA Reflex desligado** e **MSAA desligado** (ou CMAA2). Isso tira duas variáveis da frente; depois testamos com eles ligados.
 
 ## 1. Instalar o ReShade
 

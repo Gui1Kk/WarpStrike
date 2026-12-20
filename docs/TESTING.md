@@ -64,7 +64,7 @@ Only after steps 1 to 4 pass.
 | 60 | off | off | baseline |
 | half the refresh rate | off | off | |
 | equal to the refresh rate | off | off | does it still help? |
-| half the refresh rate | on | off | FrameWarp says it steps back when Reflex is on |
+| half the refresh rate | on | off | blocked while ReShade is installed ([#34](https://github.com/Gui1Kk/WarpStrike/issues/34)); skip until fixed |
 | half the refresh rate | off | 4x | is depth still right? |
 
 ## What to send back
