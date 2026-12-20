@@ -1,0 +1,220 @@
+From df1799f32d960bb541953488fed747e7ec476858 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 05:47:52 +0000
+Subject: [PATCH] Confirm the D3D11 HUD copy when the game copies its picture
+ onto the back buffer
+
+Counter-Strike 2 showed its HUD layer taken on every frame and never handed
+over. The third pattern confirmed a copy before the HUD only by a draw onto the
+back buffer that reads the picture; copies onto the back buffer were tracked on
+Direct3D 12 only. A copy onto the back buffer from that picture now confirms it
+too (HudCopyConfirm, on unless =0), with tallies in the diagnostics log every
+600 presents and a line in the panel.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/addon/addon.cpp    |  7 ++++
+ src/addon/ui_layer.cpp | 85 +++++++++++++++++++++++++++++++++++++++++-
+ src/addon/ui_layer.hpp |  3 ++
+ 3 files changed, 94 insertions(+), 1 deletion(-)
+
+diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
+index 2de5e09..02f93a3 100644
+--- a/src/addon/addon.cpp
++++ b/src/addon/addon.cpp
+@@ -1843,6 +1843,13 @@ void draw_overlay(effect_runtime*) {
+                                         hs.ui_layer_format, hs.ui_layer_taken, hs.ui_layer_handed,
+                                         ps.layer_trust == 1 ? " - checked: it is the HUD" : " - being checked",
+                                         hs.ui_layer_pass == 2 ? " - its pass failed" : "");
++                if (s.game_hud_layers && hs.ui_layer_w) {  // (WarpStrike, patch 0005)
++                    bool copy_on = false;
++                    std::uint32_t copy_n = 0;
++                    fw::ui_layer::copy_confirm_status(copy_on, copy_n);
++                    if (copy_on) ImGui::TextDisabled("WarpStrike: HUD confirmed by a copy onto the screen on %u frames", copy_n);
++                    else ImGui::TextDisabled("WarpStrike: HUD copy confirm off (HudCopyConfirm=0)");
++                }
+                 if (s.game_hud_layers && hs.hudless_copies)
+                     ImGui::TextDisabled("Game's HUD drawn straight into its picture: HUD-less copies taken on %u frames, %u handed over%s",
+                                         hs.hudless_copies, hs.hudless_handed, ps.hud_source == 2 ? " - in use" : "");
+diff --git a/src/addon/ui_layer.cpp b/src/addon/ui_layer.cpp
+index f2c34a4..60169fd 100644
+--- a/src/addon/ui_layer.cpp
++++ b/src/addon/ui_layer.cpp
+@@ -53,6 +53,18 @@ std::uint64_t g_hud_picture = 0;  // the picture the HUD was last seen drawn int
+ // This frame: the picture a copy was taken from (0: none), and pictures given up on (overwritten after their copy).
+ std::uint64_t g_took = 0;
+ std::unordered_set<std::uint64_t> g_given_up;
++// WarpStrike (patch 0005, HudCopyConfirm): Counter-Strike 2 may bring its picture with the HUD onto the back buffer by a copy,
++// not by a draw that reads it, so the third pattern's copy before the HUD was never confirmed and never handed over (the
++// panel: the layer taken on every frame, 0 handed over). A copy onto the back buffer from the picture the copy was taken
++// from confirms it, as such a draw does. On unless HudCopyConfirm=0 in ReShade.ini [FrameWarp]. Tallies for the diagnostics
++// log every 600 presents tell which way the game goes.
++bool g_copy_confirm_on = true, g_copy_confirm_logged = false;
++std::atomic<std::uint32_t> g_copy_confirmed_total{0};
++struct Tally11 {
++    std::uint32_t presents = 0, taken = 0, second = 0, given_up = 0, draw_confirmed = 0, draw_not_read = 0, copy_from_taken = 0,
++                  copy_confirmed = 0, copy_other = 0, copy_none = 0, open_at_present = 0, final_layer = 0;
++};
++Tally11 g_t11;
+ std::vector<std::uint64_t> g_back_buffers;
+ // Fourth pattern (Direct3D 12; Hi-Fi Rush, Unreal's Slate): the picture drawn onto the back buffer by one overwriting draw,
+ // then the HUD alpha-blended straight onto it. Each back buffer's step this frame (1 overwritten, no HUD yet; 2 HUD-less
+@@ -328,9 +340,42 @@ bool pick(device* dev, command_list* cmd, const char* at, std::uint64_t& layer,
+ }
+ // Copies onto the back buffer: their source is a final picture (second pattern) - or, from a texture not drawn into as
+ // a render target, the end of a first-pattern frame; copies into a final picture give it its frame's picture.
++// WarpStrike (patch 0005): a copy onto the back buffer on Direct3D 11 - from the picture the third pattern's copy was taken
++// from: confirmed (kind 2), as a draw onto the back buffer that reads it; from the picture the HUD went into last time,
++// overwritten since and with no HUD drawn into it: no HUD this frame (kind 1).
++void copied_d3d11(command_list* cmd, std::uint64_t src, std::uint64_t dst) {
++    std::uint32_t kind = ~0u;
++    bool log = false;
++    {
++        std::lock_guard<std::mutex> lock(g_mutex);
++        if (!is_back_buffer(dst)) return;
++        if (src && src == g_took) {
++            ++g_t11.copy_from_taken;
++            if (g_copy_confirm_on) {
++                g_took = 0;
++                kind = 2;
++                g_third_frame = true;  // (the third pattern's own copy this frame: the fourth stands aside)
++                g_hud_picture = src;
++                ++g_t11.copy_confirmed;
++                if (!g_copy_confirm_logged) { g_copy_confirm_logged = true; log = true; }
++            }
++        } else if (!g_took && g_copy_confirm_on && src == g_hud_picture && !g_given_up.count(src) && g_overwritten.erase(src)) {
++            kind = 1;
++            ++g_t11.copy_none;
++        } else {
++            ++g_t11.copy_other;
++        }
++    }
++    if (log)
++        fw::diag_log(reshade::log::level::info,
++                     "WarpStrike: the game copies its picture with the HUD onto the back buffer (Direct3D 11) - the copy before the HUD confirmed by it (HudCopyConfirm)");
++    if (kind == 2) g_copy_confirmed_total.fetch_add(1, std::memory_order_relaxed);
++    if (kind != ~0u && g_take_before) g_take_before(src, kind, cmd->get_native());
++}
+ void copied(command_list* cmd, resource src, resource dst) {
+     if (!tracking() || !cmd || !src.handle || !dst.handle) return;
+     device* dev = cmd->get_device();
++    if (dev && dev->get_api() == device_api::d3d11) { copied_d3d11(cmd, src.handle, dst.handle); return; }
+     if (!dev || dev->get_api() != device_api::d3d12) return;
+     bool end = false;
+     {
+@@ -644,6 +689,10 @@ bool drawn_final_d3d11(command_list* cmd) {
+         g_order = 0;
+         g_taken = false;
+     }
++    {
++        std::lock_guard<std::mutex> lock(g_mutex);
++        ++g_t11.final_layer;
++    }
+     if (g_take_before) g_take_before(layer, 4, cmd->get_native());
+     return true;
+ }
+@@ -745,7 +794,8 @@ void drawn(command_list* cmd) {
+             if (g_took) {  // (the copy taken: confirmed if this draw reads its picture)
+                 picture = g_took;
+                 g_took = 0;
+-                if (!reads(cmd, picture)) return;
++                if (!reads(cmd, picture)) { ++g_t11.draw_not_read; return; }
++                ++g_t11.draw_confirmed;
+                 kind = 2;
+                 g_third_frame = true;  // (the third pattern's own copy this frame: the fourth stands aside)
+                 g_hud_picture = picture;
+@@ -767,6 +817,7 @@ void drawn(command_list* cmd) {
+             const std::uint8_t blend = bb != g_bound_blend.end() ? bb->second : 0;
+             if (blend == 0) {
+                 if (res == g_took) {  // (overwritten after its copy: given up for this frame)
++                    ++g_t11.given_up;
+                     g_given_up.insert(res);
+                     g_took = 0;
+                     picture = res;
+@@ -781,11 +832,13 @@ void drawn(command_list* cmd) {
+             } else {
+                 if (blend != 1 || !g_overwritten.erase(res)) return;
+                 if (g_took) {  // (a second picture: the first given up, this one taken)
++                    ++g_t11.second;
+                     g_given_up.insert(g_took);
+                     given_up = g_took;
+                 }
+                 picture = res;
+                 g_took = res;
++                ++g_t11.taken;
+                 kind = 0;
+             }
+         }
+@@ -814,6 +867,12 @@ void init(std::function<void(std::uint64_t, std::uint32_t, std::uint64_t, bool)>
+     g_take_hudless = std::move(take_hudless);
+     g_take_vk = std::move(take_vk);
+     g_take_before = std::move(take_before);
++    {
++        char value[8]{};
++        size_t size = sizeof(value);
++        g_copy_confirm_on = !(reshade::get_config_value(nullptr, "FrameWarp", "HudCopyConfirm", value, &size) && value[0] == '0');
++        reshade::log::message(reshade::log::level::info, g_copy_confirm_on ? "WarpStrike HUD copy confirm: on" : "WarpStrike HUD copy confirm: off (HudCopyConfirm=0)");
++    }
+     reshade::register_event<reshade::addon_event::destroy_resource>(on_destroy_resource);
+     reshade::register_event<reshade::addon_event::init_pipeline>(on_init_pipeline);
+     reshade::register_event<reshade::addon_event::destroy_pipeline>(on_destroy_pipeline);
+@@ -837,6 +896,7 @@ static void forget_locked() {
+     g_with_depth.clear(); g_order = 0; g_taken = false; g_end_pending = false; g_pending_presents = 0;
+     g_states.clear(); g_last_state.clear(); g_finals.clear(); g_rt_bound.clear();
+     g_logged = 0; g_logged_finals = 0; g_logged_before = 0;
++    g_copy_confirm_logged = false;
+ }
+ 
+ void forget() {
+@@ -844,6 +904,11 @@ void forget() {
+     forget_locked();
+ }
+ 
++void copy_confirm_status(bool& on, std::uint32_t& confirmed) {
++    on = g_copy_confirm_on;
++    confirmed = g_copy_confirmed_total.load(std::memory_order_relaxed);
++}
++
+ void set_on(bool on) {
+     if (tracking() == on) return;
+     std::lock_guard<std::mutex> lock(g_mutex);
+@@ -896,6 +961,24 @@ void on_present(swapchain* chain) {
+             g_api = dev->get_api();
+         }
+     }
++    if (g_api == device_api::d3d11) {
++        if (g_took) ++g_t11.open_at_present;  // (a copy taken, neither drawn nor copied onto the back buffer since)
++        if (++g_t11.presents >= 600) {
++            if (g_t11.taken || g_t11.final_layer) {
++                char text[512];
++                std::snprintf(text, sizeof(text),
++                              "WarpStrike HUD (Direct3D 11) over %u presents: copies before the HUD %u (second pictures %u, given up %u); "
++                              "confirmed by a draw onto the back buffer %u, back-buffer draws not reading it %u; copies onto the back "
++                              "buffer from it %u (confirmed %u, HudCopyConfirm %s), from other pictures %u, empty-HUD frames %u; still open "
++                              "at the present %u; HUD layers read by the final draw %u",
++                              g_t11.presents, g_t11.taken, g_t11.second, g_t11.given_up, g_t11.draw_confirmed, g_t11.draw_not_read,
++                              g_t11.copy_from_taken, g_t11.copy_confirmed, g_copy_confirm_on ? "on" : "off", g_t11.copy_other,
++                              g_t11.copy_none, g_t11.open_at_present, g_t11.final_layer);
++                fw::diag_log(reshade::log::level::info, text);
++            }
++            g_t11 = Tally11{};
++        }
++    }
+     g_overwritten.clear();
+     g_took = 0;
+     g_given_up.clear();
+diff --git a/src/addon/ui_layer.hpp b/src/addon/ui_layer.hpp
+index d6c81da..7474a3c 100644
+--- a/src/addon/ui_layer.hpp
++++ b/src/addon/ui_layer.hpp
+@@ -48,4 +48,7 @@ void on_present(reshade::api::swapchain* chain);
+ void forget();
+ // Gate draw tracking on D3D11. Resume clears cached bindings before publication.
+ void set_on(bool on);
++// WarpStrike (patch 0005): whether a copy onto the back buffer confirms the third pattern's copy on Direct3D 11
++// (HudCopyConfirm, on unless =0), and how many frames it confirmed since the start.
++void copy_confirm_status(bool& on, std::uint32_t& confirmed);
+ }
+-- 
+2.43.0
+
