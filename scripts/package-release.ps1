@@ -47,7 +47,7 @@ foreach ($doc in @(
 )) {
     $need += @{ From = (Join-Path $repo $doc); To = $doc }
 }
-foreach ($s in @("common.ps1", "ownership.ps1", "storage.ps1", "install-cs2.ps1", "uninstall-all.ps1", "toggle-reshade.ps1", "compare-presentmon.ps1")) {
+foreach ($s in @("common.ps1", "ownership.ps1", "storage.ps1", "reshade-setup.ps1", "install-cs2.ps1", "uninstall-all.ps1", "toggle-reshade.ps1", "compare-presentmon.ps1")) {
     $need += @{ From = (Join-Path $repo "scripts\$s"); To = "scripts\$s" }
 }
 $missing = @($need | Where-Object { -not (Test-Path -PathType Leaf $_.From) } | ForEach-Object { $_.From })

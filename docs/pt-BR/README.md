@@ -57,7 +57,7 @@ O script procura o CMake 3.24 ou mais recente no `PATH`, em `out\tools\cmake\dat
 
 Com o jogo fechado e o ReShade já instalado, execute `.\scripts\install-cs2.ps1`. A versão original distribuída pelo FrameWarp serve como referência e não inclui os patches. Para um pacote do WarpStrike já extraído, use `.\scripts\install-cs2.ps1 -FrameWarpDir .\framewarp` na raiz do pacote.
 
-O instalador ignora bibliotecas Steam indisponíveis. Se necessário, indique a pasta do jogo com `-CS2Dir`. Confirme com **`YES` em maiúsculas**. A resposta `yes` cancela a instalação. Se faltar `dxgi.dll` ao lado de `cs2.exe` ou a pasta `reshade-shaders\Shaders`, confira a instalação do ReShade com suporte completo a add-ons e o pacote **Standard effects**.
+O instalador ignora bibliotecas Steam indisponíveis. Se necessário, indique a pasta do jogo com `-CS2Dir`. Confirme com **`YES` em maiúsculas**. A resposta `yes` cancela a instalação. Instale o ReShade antes. Se faltar `dxgi.dll` ou a pasta `reshade-shaders\Shaders` ao lado de `cs2.exe`, o script para sem mudar nada e oferece baixar o instalador oficial do ReShade (full add-on support) em reshade.me, conferir a assinatura e abri-lo para o `cs2.exe`; você marca **Standard effects** e conclui. Veja o [guia de instalação, passo 1](INSTALL.md#1-instalar-o-reshade).
 
 ## Pausar, restaurar ou remover
 

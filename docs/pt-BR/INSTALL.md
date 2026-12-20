@@ -30,6 +30,14 @@ O caminho A usa a versão original. O B aplica os patches do repositório. Revis
 
 ## 1. Instalar o ReShade
 
+> [!IMPORTANT]
+> **O ReShade vem antes de qualquer script do WarpStrike.** O `install-cs2.ps1` só adiciona o FrameWarp ao lado de um ReShade que já existe. Se faltar o `dxgi.dll` ou a pasta `reshade-shaders\Shaders` ao lado do `cs2.exe`, o script para e não muda nada. Depois ele oferece baixar o instalador oficial para você (abaixo); se você recusar, ele mostra estes passos.
+
+**Opção 1: deixar o script baixar.** Rode o comando do passo 2A ou 2B. Quando faltar o ReShade, digite `YES` na segunda pergunta. O script lê em https://reshade.me o link atual da versão *full add-on support*, baixa por HTTPS numa pasta nova dentro de `%TEMP%` e só roda o instalador se a assinatura digital estiver íntegra e for do certificado do próprio ReShade. O ReShade assina o instalador com um certificado autoassinado (`CN=ReShade`, impressão digital `589690208A5E52FB96980C4A6698F50ACD47C49F`), por isso o Windows mostra como não confiável; o script confere exatamente esse certificado. Se o ReShade trocar o certificado, o script para e você instala à mão. O instalador abre com o `cs2.exe` e o DirectX 11 já escolhidos. Permita como administrador se o Windows pedir, marque **Standard effects**, conclua, feche e aperte Enter na janela do script. O script confere de novo e continua. Nada é instalado em silêncio, e nenhum arquivo do ReShade fica neste repositório. Já baixou o instalador? Use `-ReShadeSetup "C:\Downloads\ReShade_Setup_6.x.y_Addon.exe"`. Não quer a oferta? Use `-NoReShadeDownload`.
+
+**Opção 2: à mão.**
+
+
 1. Baixe em https://reshade.me a versão **with full add-on support** (a de baixo na página). A versão comum não carrega add-ons.
 2. Abra o instalador e escolha o `cs2.exe` em:
    ```
@@ -38,7 +46,7 @@ O caminho A usa a versão original. O B aplica os patches do repositório. Revis
 3. API: **Microsoft DirectX 10/11/12**.
 4. Pacotes de efeitos: marque só **Standard effects** (traz o `DisplayDepth.fx`, que usamos para checar a profundidade). Pule presets.
 5. Add-ons: não precisa marcar nenhum.
-6. Conclua. Deve aparecer um `dxgi.dll` ao lado do `cs2.exe`.
+6. Conclua. Devem aparecer um `dxgi.dll` e uma pasta `reshade-shaders\Shaders` ao lado do `cs2.exe`. Só então siga para o passo 2A ou 2B.
 
 ## 2A. FrameWarp pronto (mais rápido)
 
@@ -48,7 +56,7 @@ O caminho A usa a versão original. O B aplica os patches do repositório. Revis
    git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
    cd C:\WarpStrike\repo
    ```
-3. Com o CS2 fechado:
+3. Com o CS2 fechado (e o ReShade instalado, ou deixe o script oferecer, veja o passo 1):
    ```powershell
    powershell -NoProfile -ExecutionPolicy RemoteSigned -File scripts\install-cs2.ps1 -FrameWarpDir "C:\WarpStrike\FrameWarp-2.5.0"
    ```

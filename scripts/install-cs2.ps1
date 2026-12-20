@@ -8,6 +8,9 @@
 # Before installing, it shows the risk notice (DISCLAIMER.md) and asks you to type YES.
 # -AcceptRisk skips that question, for when you have already read and accepted it.
 #
+# If ReShade is missing next to cs2.exe, it offers to download the official installer (full add-on
+# support) from https://reshade.me, checks its signature and opens it for cs2.exe. You finish it.
+#
 # -FrameWarpDir: an extracted FrameWarp release (the folder with FrameWarp.addon64 and XPAR.addonfx).
 #                Without it, the build from scripts\build.ps1 is used (upstream\FrameWarp\build\Release).
 #
@@ -17,11 +20,21 @@ param(
     [string]$SteamPath,
     [switch]$Uninstall,
     [switch]$NoConfig,   # don't copy cfg\warpstrike_test.cfg into CS2
-    [switch]$AcceptRisk  # don't ask: you have read DISCLAIMER.md and accept it
+    [switch]$AcceptRisk, # don't ask: you have read DISCLAIMER.md and accept it
+    [string]$ReShadeSetup, # an already downloaded ReShade_Setup_<version>_Addon.exe to use instead of downloading
+    [switch]$NoReShadeDownload # never offer to download ReShade; just stop and explain
 )
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\common.ps1"
 $repo = Split-Path -Parent $PSScriptRoot
+
+# Any other failure: one clear line, no stack trace. Copies made before the failure are rolled back below.
+trap {
+    Write-Host ""
+    Write-Host "    XX  $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "    Stopped. Anything this script had copied was removed again; nothing else was changed."
+    exit 1
+}
 
 if ($Uninstall) {
     & "$PSScriptRoot\uninstall-all.ps1" -CS2Dir $CS2Dir -SteamPath $SteamPath -KeepReShade
@@ -40,21 +53,58 @@ if (-not $AcceptRisk) {
 
 Write-Step "Finding CS2"
 $bin = Find-CS2BinDir $CS2Dir $SteamPath
-if (-not $bin) { throw "cs2.exe not found. Pass the CS2 folder with -CS2Dir." }
+if (-not $bin) {
+    Stop-WithSteps "cs2.exe not found in the Steam libraries this PC can read." @(
+        "Check that CS2 is installed and its drive is connected.",
+        "Or pass the CS2 folder: -CS2Dir ""D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive""")
+}
 Write-Ok $bin
 
-if (Test-CS2Running) { throw "CS2 is running. Close it first." }
+if (Test-CS2Running) { Stop-WithSteps "CS2 is running." @("Close CS2, then run this script again.") }
 
 . "$PSScriptRoot\storage.ps1"
 $layout = Get-Layout $bin
 if (Test-Path -LiteralPath (Get-StorePath $layout)) { throw "Installation parked. Use -On instead." }
 Write-Step "Checking ReShade"
+. "$PSScriptRoot\reshade-setup.ps1"
 $dxgi = Join-Path $bin "dxgi.dll"
-if (-not (Test-IsReShade $dxgi)) {
-    throw "ReShade (dxgi.dll) not found in $bin. Install ReShade WITH FULL ADD-ON SUPPORT for cs2.exe, choosing DirectX 10/11/12. Select Standard effects. See docs\INSTALL.md."
+$shaders = Join-Path $bin "reshade-shaders\Shaders"
+$reshadeSteps = @(
+    "Download ReShade WITH FULL ADD-ON SUPPORT from https://reshade.me (the lower button).",
+    "Run it and pick $bin\cs2.exe.",
+    "API: Microsoft DirectX 10/11/12. Effect packages: Standard effects.",
+    "Run this script again. Full steps: docs\INSTALL.md, section 1.")
+$shaderSteps = @(
+    "Run the ReShade installer again and pick cs2.exe.",
+    "Choose Update or Modify, and on the effect packages page select Standard effects.",
+    "Run this script again.")
+
+if ((Test-PathQuiet $dxgi -File) -and -not (Test-IsReShade $dxgi)) {
+    Stop-WithSteps "The dxgi.dll next to cs2.exe is not ReShade's. Another overlay or mod may have put it there." (@(
+        "Check what $dxgi belongs to and remove that mod with its own uninstaller.") + $reshadeSteps)
 }
-if (!(Test-Path -LiteralPath (Split-Path -Parent $layout.Shader) -PathType Container)) {
-    throw "Missing reshade-shaders\Shaders. Check the Standard effects package in ReShade setup."
+$missing = if (-not (Test-PathQuiet $dxgi -File)) { "dxgi" } elseif (-not (Test-PathQuiet $shaders -Folder)) { "shaders" } else { $null }
+if ($missing) {
+    if ($missing -eq "dxgi") { Write-Warn "ReShade isn't installed for CS2 yet: there is no dxgi.dll next to cs2.exe." }
+    else { Write-Warn "ReShade is installed, but its shader folder is missing: $shaders." }
+    $opened = $false
+    if (-not $NoReShadeDownload -or $ReShadeSetup) {
+        $opened = Invoke-ReShadeInstaller -Bin $bin -SetupPath $ReShadeSetup -Modify:($missing -eq "shaders")
+    }
+    if (-not $opened) {
+        if ($missing -eq "dxgi") { Stop-WithSteps "ReShade must be installed before WarpStrike." $reshadeSteps }
+        Stop-WithSteps "ReShade's shader folder is missing." $shaderSteps
+    }
+    Write-Step "Checking ReShade again"
+    if (-not (Test-PathQuiet $dxgi -File)) {
+        Stop-WithSteps "Still no dxgi.dll next to cs2.exe. The ReShade installer didn't finish for CS2." $reshadeSteps
+    }
+    if (-not (Test-IsReShade $dxgi)) {
+        Stop-WithSteps "The dxgi.dll next to cs2.exe is not ReShade's." $reshadeSteps
+    }
+    if (-not (Test-PathQuiet $shaders -Folder)) {
+        Stop-WithSteps "ReShade is installed, but $shaders is still missing (Standard effects not selected)." $shaderSteps
+    }
 }
 $rsVersion = (Get-Item -LiteralPath $dxgi).VersionInfo.ProductVersion
 Write-Ok "ReShade $rsVersion"
