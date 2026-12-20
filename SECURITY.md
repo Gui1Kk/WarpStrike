@@ -2,7 +2,7 @@
 
 ## Reporting a problem
 
-If you find a security problem in WarpStrike's scripts or patches (for example, a script that deletes or overwrites files outside the ones it lists, or a way a package could carry something it shouldn't), don't open a public issue. Once the repository is public, use **Report a vulnerability** in the repository's Security tab. Until then, contact the maintainer directly.
+If you find a security problem in WarpStrike's scripts or patches (for example, a script that deletes or overwrites files outside the ones it lists, or a way a package could carry something it shouldn't), don't open a public issue. Use **Report a vulnerability** in the repository's Security tab, which sends the report privately to the maintainer.
 
 Include what you ran, what happened, and the files involved. You'll get an answer once the report has been reproduced.
 
