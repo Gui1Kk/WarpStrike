@@ -33,7 +33,7 @@ Path A uses the stock release. Path B applies repository patches. Check for exis
 > [!IMPORTANT]
 > **ReShade comes before any WarpStrike script.** `install-cs2.ps1` only adds FrameWarp next to an existing ReShade. If `dxgi.dll` or the `reshade-shaders\Shaders` folder is missing next to `cs2.exe`, the script stops and changes nothing. It then offers to download the official installer for you (below); say no and it lists these steps instead.
 
-**Option 1: let the script fetch it.** Run the command from step 2A or 2B. When ReShade is missing, type `YES` at the second question. The script reads the current *full add-on support* link from https://reshade.me, downloads it over HTTPS into a new folder under `%TEMP%`, and refuses to run it unless its digital signature is intact and made with ReShade's own certificate. ReShade signs its installer with a self-signed certificate (`CN=ReShade`, thumbprint `589690208A5E52FB96980C4A6698F50ACD47C49F`), so Windows shows it as not trusted; the script checks that exact certificate instead. If ReShade ever changes it, the script stops and you install by hand. The installer then opens with `cs2.exe` and DirectX 11 already chosen. Allow it as administrator if Windows asks, select **Standard effects**, finish, close it and press Enter in the script window. The script checks again and carries on. Nothing is installed silently, and no ReShade files are kept in this repository. Already downloaded it? Pass `-ReShadeSetup "C:\Downloads\ReShade_Setup_6.x.y_Addon.exe"`. Never want the offer? Pass `-NoReShadeDownload`.
+**Option 1: let the script fetch it.** Run the command from step 2A or 2B. When ReShade is missing, type `YES` at the second question. The script reads the current *full add-on support* link from https://reshade.me, downloads it over HTTPS into a new folder under `%TEMP%`, and refuses to run it unless its digital signature is intact and made with ReShade's own certificate. ReShade signs its installer with a self-signed certificate (`CN=ReShade`, thumbprint `589690208A5E52FB96980C4A6698F50ACD47C49F`), so Windows shows it as not trusted; the script checks that exact certificate instead. If ReShade ever changes it, the script stops and you install by hand. The installer then opens with `cs2.exe` and **DirectX 10/11/12** already chosen (so ReShade goes in as `dxgi.dll`). Allow it as administrator if Windows asks. On *Select effects to install*, click **Uncheck all** and tick only **Standard effects**: SweetFX and others can come ticked. Tick no add-ons, then click **Finish**. The script waits until the installer has closed, checks again and carries on. Nothing is installed silently, and no ReShade files are kept in this repository. Already downloaded it? Pass `-ReShadeSetup "C:\Downloads\ReShade_Setup_6.x.y_Addon.exe"`. Never want the offer? Pass `-NoReShadeDownload`.
 
 **Option 2: by hand.**
 
@@ -44,7 +44,7 @@ Path A uses the stock release. Path B applies repository patches. Check for exis
    ...\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe
    ```
 3. API: **Microsoft DirectX 10/11/12**.
-4. Effect packages: only **Standard effects** (it brings `DisplayDepth.fx`, used to check depth). Skip presets.
+4. Effect packages: click **Uncheck all**, then tick only **Standard effects** (it brings `DisplayDepth.fx`, used to check depth). SweetFX and others can come ticked. Skip presets.
 5. Add-ons: none needed.
 6. Finish. A `dxgi.dll` and a `reshade-shaders\Shaders` folder should now sit next to `cs2.exe`. Only then go on to step 2A or 2B.
 

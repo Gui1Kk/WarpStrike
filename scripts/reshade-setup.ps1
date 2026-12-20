@@ -2,7 +2,7 @@
 # Dot-source it after common.ps1. Windows PowerShell 5.1 compatible.
 #
 # Nothing here installs ReShade by itself: the official installer opens with cs2.exe and
-# DirectX 11 already chosen, and you pick the effects and finish it yourself.
+# DirectX 10/11/12 (dxgi.dll) already chosen, and you pick the effects and finish it yourself.
 #
 # Checks before running the downloaded file:
 #   - it comes from https://reshade.me/downloads/ (the link is read from https://reshade.me/);
@@ -63,15 +63,29 @@ function Save-ReShadeInstaller {
     return $out
 }
 
+# True when the current user can create files in $dir (Steam usually opens its folder to users).
+function Test-FolderWritable([string]$dir) {
+    $probe = Join-Path $dir (".warpstrike-write-test-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+    try { [IO.File]::WriteAllText($probe, "x"); [IO.File]::Delete($probe); return $true } catch { return $false }
+}
+
+# Waits until no copy of the installer is running. ReShade Setup can restart itself elevated, so
+# waiting on the first process alone isn't enough: wait for every process with the same name.
+function Wait-ReShadeInstaller($process, [string]$name) {
+    if ($process) { try { $process.WaitForExit() } catch { } }
+    Start-Sleep -Milliseconds 1500
+    while (@(Get-Process -Name $name -ErrorAction SilentlyContinue).Count) { Start-Sleep -Seconds 1 }
+}
+
 # Asks, downloads (unless -SetupPath is given), verifies and opens the installer, then waits
-# for you to finish it. Returns $true if the installer was opened, $false if you said no.
+# until it closes. Returns $true if the installer ran, $false if you said no.
 function Invoke-ReShadeInstaller([string]$Bin, [string]$SetupPath, [switch]$Modify) {
     Write-Host ""
     if ($SetupPath) {
         Write-Host "    Using the ReShade installer you passed: $SetupPath"
     } else {
         Write-Host "    I can download the official ReShade installer (full add-on support) from https://reshade.me"
-        Write-Host "    and open it with cs2.exe and DirectX 11 already chosen. You finish it yourself."
+        Write-Host "    and open it with cs2.exe and DirectX 10/11/12 already chosen. You finish it yourself."
         $answer = (Read-Host "    Type YES to download it, or press Enter to stop").Trim()
         if ($answer -cnotmatch '^YES$') { return $false }
         $SetupPath = Save-ReShadeInstaller
@@ -84,14 +98,24 @@ function Invoke-ReShadeInstaller([string]$Bin, [string]$SetupPath, [switch]$Modi
             "Run this script again.")
     }
     Write-Ok "Installer checked: $([IO.Path]::GetFileName($SetupPath)), signed by ReShade, SHA-256 $((Get-FileHash -LiteralPath $SetupPath).Hash)"
+    $elevate = -not (Test-FolderWritable $Bin)
     Write-Host ""
     Write-Host "    The ReShade installer opens now. In it:" -ForegroundColor Yellow
-    Write-Host "      1. Allow it to run as administrator if Windows asks (CS2's folder needs it)."
-    Write-Host "      2. Effect packages: select only Standard effects. Skip presets and add-ons."
-    Write-Host "      3. Finish, then close the installer."
-    $setupArgs = @("`"$Bin\cs2.exe`"", "--api", "d3d11")
+    if ($elevate) { Write-Host "      0. Windows asks for administrator rights: CS2's folder isn't writable for your user. Allow it." }
+    Write-Host "      1. 'Select effects to install': click Uncheck all, then tick only Standard effects."
+    Write-Host "         (SweetFX and others may come ticked; leave them off.) Click Next."
+    Write-Host "      2. Add-ons page: tick nothing, click Next or Skip."
+    Write-Host "      3. On the last page click Finish. The installer closes."
+    Write-Host "    This window waits until the installer has closed, then checks again."
+    # "dxgi" is the installer's "DirectX 10/11/12" choice: ReShade goes in as dxgi.dll, which is what FrameWarp expects.
+    # ("d3d11" would install it as d3d11.dll instead.)
+    $setupArgs = @("`"$Bin\cs2.exe`"", "--api", "dxgi")
     if ($Modify) { $setupArgs += @("--state", "modify") }
-    Start-Process -FilePath $SetupPath -ArgumentList $setupArgs | Out-Null
-    [void](Read-Host "    Press Enter here once the ReShade installer has finished")
+    $start = @{ FilePath = $SetupPath; ArgumentList = $setupArgs; PassThru = $true }
+    if ($elevate) { $start.Verb = "RunAs" }
+    try { $proc = Start-Process @start }
+    catch { Stop-WithSteps "The ReShade installer didn't start: $($_.Exception.Message)" @("If Windows asked for administrator rights, allow them.", "Run this script again.") }
+    Write-Host "    ..  Waiting for the ReShade installer to close..."
+    Wait-ReShadeInstaller $proc ([IO.Path]::GetFileNameWithoutExtension($SetupPath))
     return $true
 }
