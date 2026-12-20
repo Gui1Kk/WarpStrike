@@ -1,0 +1,185 @@
+From 5ee54a3f18d278bb71ccfb4b8597a254f84acb53 Mon Sep 17 00:00:00 2001
+From: Gui1Kk <59673858+Gui1Kk@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 02:19:44 -0400
+Subject: [PATCH] Estimate post-warp camera age when DXGI gives no display
+ timestamps
+
+---
+ src/addon/addon.cpp        |  8 +++-----
+ src/presenter/main.cpp     | 33 +++++++++++++++++++++------------
+ src/presenter/renderer.cpp | 11 ++++++++---
+ src/presenter/renderer.hpp |  6 ++++--
+ 4 files changed, 36 insertions(+), 22 deletions(-)
+
+diff --git a/src/addon/addon.cpp b/src/addon/addon.cpp
+index 9d12788..18c5d4e 100644
+--- a/src/addon/addon.cpp
++++ b/src/addon/addon.cpp
+@@ -1313,11 +1313,9 @@ void draw_overlay(effect_runtime*) {
+         bool latency = s.latency_counter != 0;
+         if (ImGui::Checkbox("Latency under the frame counter", &latency)) s.latency_counter = latency;
+         ImGui::EndDisabled();
+-        hint("Two more rows under the frame counter (ms, the medians of the last second):\n"
+-             "FT - the game's frame time: how long the game takes for one frame (1000 / GAME).\n"
+-             "XPAR - what the warp adds (+) or takes off (-) against the game's own latency. Negative: the warp shows a newer "
+-             "camera than the game's frame has. Blank while nothing is warped or the display's timing is not measured.\n"
+-             "Off by default; remembered per game.");
++        hint("FT = game frame time. AGE = estimated camera age at Present after warp (ms).\n"
++             "XPAR = estimated difference from game latency, negative means a newer camera.\n"
++             "One-second medians. Dashes mean insufficient samples. Excludes display delay.");
+         float ui = std::clamp(s.ui_scale, 1.0f, 4.0f);
+         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+         // (applied when released: the panel growing under the mouse while dragging would move the slider away from it)
+diff --git a/src/presenter/main.cpp b/src/presenter/main.cpp
+index 000d435..ea9f52d 100644
+--- a/src/presenter/main.cpp
++++ b/src/presenter/main.cpp
+@@ -1366,12 +1366,8 @@ void render_thread() {
+     struct ShownPresent { UINT count = 0; double present_t = 0, camera_t = 0; bool done = true; std::int64_t target = 0; };
+     ShownPresent shown_presents[64];
+     std::vector<double> lat_behind, lat_display, lat_age, lat_queued;
+-    // The XPAR row under the frame counter (Settings::latency_counter; the FT row above it is the game's frame time), per
+-    // picture shown that was warped and whose time on screen the swap chain's statistics give: the shown camera's age on
+-    // screen minus what the game's frame alone would take - the game's input to finished frame (PoseModel::latency_median)
+-    // and the present to the screen (taken the same as XPAR's). That is present_t - camera_t - game latency: the wait before
+-    // XPAR presents, less how far ahead of the game's frame the camera is shown. Median of the last second, every half
+-    // second (a picture is presented for the counter when it changes); blank with none.
++    // Estimated camera age at Present and its difference from game latency.
++    // Display timing remains separate and requires a matched DXGI present.
+     struct LatencyRows {
+         std::deque<std::array<double, 2>> samples;  // (time, XPAR in ms)
+         double next = 0;
+@@ -1393,7 +1389,7 @@ void render_thread() {
+             std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+             xpar = float(v[v.size() / 2]);
+         }
+-    } latency_rows;
++    } latency_rows, camera_age;
+     // Automatic present lead: as late as the warp still makes its refresh. Per warped frame, the time from the
+     // planned wake-up to its GPU work finished (ready, a window of them), and the refreshes from its target vblank
+     // to the screen: the usual count (the most common of a window) or more (late: missed its refresh).
+@@ -3024,13 +3020,16 @@ void render_thread() {
+         // change, twice a second at most, even when nothing else has)
+         renderer.set_fps_counter(settings.fps_counter, std::uint32_t(sh.presenter.source_fps + 0.5f), std::uint32_t(sh.presenter.output_fps + 0.5f),
+                                  settings.fps_counter_scale);
+-        if (settings.fps_counter && settings.latency_counter) latency_rows.update(now_seconds());
++        if (settings.fps_counter && settings.latency_counter) {
++            latency_rows.update(now_seconds());
++            camera_age.update(now_seconds());
++        }
+         {
+             // (FT: the game's frame time, from the same half-second figure as the GAME row - user 2026-11-18: the whole input to
+             // screen latency shown before read as what XPAR adds)
+             const float game_fps = sh.presenter.source_fps;
+             renderer.set_latency_rows(settings.latency_counter != 0, game_fps >= 1.0f, game_fps >= 1.0f ? 1000.0f / game_fps : 0.0f,
+-                                      latency_rows.known, latency_rows.xpar);
++                                      latency_rows.known, latency_rows.xpar, camera_age.known, camera_age.xpar);
+             // ("WITH FG:" under GAME, only while the game's frame generation runs - detected, or its images coming with the
+             // frames: the game's frames a second plus the images its frame generation makes - user 2026-11-18)
+             const bool gen_on = frame_generation || now_seconds() - fg_per_frame_t < 1.0;
+@@ -3240,6 +3239,15 @@ void render_thread() {
+         present_call_ms += renderer.last_present_call_ms();
+         {
+             const auto ps = renderer.present_stats();
++            if (!same_picture && warped && !unmoved && !settings.show_mask && settings.fps_counter && settings.latency_counter) {
++                const double t = now_seconds();
++                const double age = t - (g_app.model.source_time() + applied.horizon);
++                const double baseline = g_app.model.latency_median();
++                if (age >= 0 && age < 0.25) {
++                    camera_age.add(t, age * 1000.0);
++                    if (baseline > 0 && baseline < 0.25) latency_rows.add(t, (age - baseline) * 1000.0);
++                }
++            }
+             if (!same_picture && warped && ps.last_present_count) {
+                 const double camera_t = g_app.model.source_time() + applied.horizon;
+                 lat_behind.push_back((now - camera_t) * 1000.0);
+@@ -3280,8 +3288,6 @@ void render_thread() {
+                     if (screen_t >= e.present_t && screen_t - e.present_t < 0.25) {
+                         lat_display.push_back((screen_t - e.present_t) * 1000.0);
+                         lat_age.push_back((screen_t - e.camera_t) * 1000.0);
+-                        if (settings.fps_counter && settings.latency_counter && g_app.model.latency_median() > 0)
+-                            latency_rows.add(now_seconds(), (e.present_t - e.camera_t - g_app.model.latency_median()) * 1000.0);
+                     }
+                     if (e.target && vblank.period > 0) {
+                         const long long r = std::llround(double(ps.sync_qpc - e.target) / vblank.period);
+@@ -3525,7 +3531,10 @@ void render_thread() {
+                     st.lat_age_ms = float(median(lat_age));
+                     st.presents_queued = lat_queued.empty() ? 0.0f : float(median(lat_queued));
+                     st.present_lead_ms = paced_last ? float(settings.present_lead_auto ? auto_lead.lead_ms : settings.present_lead_ms) : 0.0f;
+-                    if (!lat_behind.empty())
++                    if (!lat_behind.empty() && lat_age.empty())
++                        logf("latency: game %.1f ms (p90), camera behind at render %.1f ms, screen timing unavailable (0 presents matched)",
++                             g_app.model.latency() * 1000.0, st.lat_behind_ms);
++                    else if (!lat_behind.empty())
+                         logf("latency: game %.1f ms (input to frame, p90) | displayed camera %.1f ms behind when rendered | present to screen %.1f ms "
+                              "| camera age on screen %.1f ms (medians; %zu presents matched) | present lead %.2f ms (%s, margin %.2f) | "
+                              "presents queued %.1f | late %d of %d (usual: shown %d refreshes after the target vblank)",
+diff --git a/src/presenter/renderer.cpp b/src/presenter/renderer.cpp
+index a12a20d..ef92959 100644
+--- a/src/presenter/renderer.cpp
++++ b/src/presenter/renderer.cpp
+@@ -82,7 +82,7 @@ static const uint kFpsGlyph[29 * 7] = {  // 5x7, a row a value, the leftmost pix
+ // (user 2026-11-11: the first, boxed at 3x, was too big and too noticeable). 8 characters wide (12 with the frame generation
+ // row), 6 units a character and 9 a row, of size.y / 2160 px times its size (1 up to 4K at 1x: 5 x 7 px characters), 6 units
+ // from the corner.
+-uint fps_rows() { return 2u + (extra2 & 1u) + ((extra & 4u) ? 2u : 0u); }
++uint fps_rows() { return 2u + (extra2 & 1u) + ((extra & 4u) ? 3u : 0u); }
+ uint fps_cols() { return (extra2 & 1u) ? 12u : 8u; }
+ uint fps_digit_glyph(uint value, uint place) {  // (place 0 hundreds, 1 tens, 2 ones; no leading zeros: space)
+     const uint digit = place == 0u ? value / 100u : place == 1u ? (value / 10u) % 10u : value % 10u;
+@@ -106,12 +106,17 @@ bool fps_lit(int2 u, uint game, uint shown) {  // (u: units from the text's top-
+         const uint value = row == 0u ? game : shown;
+         if (col < 4u) glyph = row == 0u ? 10u + col : (col < 3u ? 14u + col : 17u);
+         else if (col >= 5u) glyph = fps_digit_glyph(value, col - 5u);
++    } else if (row == 5u) {
++        static const uint kAge[3] = {11u, 10u, 13u};
++        if (col < 3u) glyph = kAge[col];
++        else if (col >= 5u) glyph = (extra2 & (1u << 22)) ? fps_digit_glyph((extra2 >> 12) & 1023u, col - 5u) : 22u;
+     } else {
+-        // FT / XPAR (blank numbers while not known)
++        // FT / XPAR
+         static const uint kFt[4] = {24u, 16u, 17u, 17u}, kXpar[4] = {19u, 20u, 11u, 21u};
+         const bool known = (extra & (row == 3u ? (1u << 25) : 8u)) != 0u;
+         const uint value = row == 3u ? (extra >> 4) & 1023u : (extra >> 14) & 1023u;
+         if (col < 4u) glyph = row == 3u ? kFt[col] : kXpar[col];
++        else if (!known && col >= 5u) glyph = 22u;
+         else if (known) {
+             if (col >= 5u) glyph = fps_digit_glyph(value, col - 5u);
+             // (XPAR's sign right before its first digit; none at 0)
+@@ -12415,7 +12420,7 @@ void Renderer::finish_frame(bool warped, int marker, bool newest) {
+         fps_extra_drawn_ = fps_extra_;
+         fps_extra2_drawn_ = fps_extra2_;
+         if (fps_word_) {
+-            const LONG rows = 2 + LONG(fps_extra2_ & 1u) + ((fps_extra_ & 4u) ? 2 : 0);
++            const LONG rows = 2 + LONG(fps_extra2_ & 1u) + ((fps_extra_ & 4u) ? 3 : 0);
+             const LONG unit = LONG(std::max(1u, height_ / 2160u) * ((fps_extra_ & 3u) + 1u)), bw = ((fps_extra2_ & 1u) ? 72 : 48) * unit,
+                        bh = (rows * 9 - 1) * unit, m = 6 * unit;
+             const std::uint32_t corner = (fps_word_ >> 4) & 7u;
+diff --git a/src/presenter/renderer.hpp b/src/presenter/renderer.hpp
+index b5e47bf..694717d 100644
+--- a/src/presenter/renderer.hpp
++++ b/src/presenter/renderer.hpp
+@@ -175,7 +175,7 @@ public:
+     }
+     // The latency rows under it (Settings::latency_counter): FT, the game's frame time, and XPAR, what the warp adds or takes
+     // off against the game's own latency (ms, rounded; each shown blank while not known).
+-    void set_latency_rows(bool on, bool ft_known, float ft_ms, bool xpar_known, float xpar_ms) {
++    void set_latency_rows(bool on, bool ft_known, float ft_ms, bool xpar_known, float xpar_ms, bool age_known, float age_ms) {
+         std::uint32_t e = fps_extra_ & 3u;
+         if (on) {
+             e |= 4u;
+@@ -184,11 +184,13 @@ public:
+             if (xpar_known) e |= 8u | (ms(xpar_ms) << 14) | (xpar_ms < 0.0f && ms(xpar_ms) ? 1u << 24 : 0u);
+         }
+         fps_extra_ = e;
++        fps_extra2_ = (fps_extra2_ & 4095u) | (on && age_known ?
++            (1u << 22) | (std::min(999u, static_cast<unsigned>(age_ms + 0.5f)) << 12) : 0u);
+     }
+     // The "WITH FG:" row under GAME, while the game's frame generation runs (on): the frames a second with it, its generated
+     // images included (known false: blank).
+     void set_generated_row(bool on, bool known, float per_second) {
+-        fps_extra2_ = on ? 1u | (known ? 2u | (std::min(999u, static_cast<std::uint32_t>(per_second + 0.5f)) << 2) : 0u) : 0u;
++        fps_extra2_ = (fps_extra2_ & ~4095u) | (on ? 1u | (known ? 2u | (std::min(999u, static_cast<std::uint32_t>(per_second + 0.5f)) << 2) : 0u) : 0u);
+     }
+     bool fps_counter_dirty() const {
+         return fps_word_ != fps_word_drawn_ || (fps_word_ && (fps_extra_ != fps_extra_drawn_ || fps_extra2_ != fps_extra2_drawn_));

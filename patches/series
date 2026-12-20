@@ -4,3 +4,9 @@
 0003-xpar-smoke.patch
 0004-reflex-passthrough.patch
 0005-hud-copy-confirm.patch
+0006-exit-guards.patch
+0007-hud-present.patch
+0008-warp-age.patch
+0009-driver-latency.patch
+0010-native-depth.patch
+0011-engine-selector.patch
