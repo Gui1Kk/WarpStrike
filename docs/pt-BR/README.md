@@ -26,6 +26,9 @@ Reprojeção tardia da câmera, a ideia por trás do Frame Warp do NVIDIA Reflex
 > [!IMPORTANT]
 > **Estado: experimental.** Nada aqui foi confirmado funcionando no CS2, e nenhum número de desempenho ou latência foi medido. O primeiro marco é o [plano de testes](TESTING.md).
 
+> [!WARNING]
+> **O ReShade tem um custo próprio.** O ReShade intercepta toda chamada de DirectX 11 que o CS2 faz, então só tê-lo instalado já pode custar um pouco de desempenho e latência, mesmo com o WarpStrike desligado. Em todo teste desta versão baseada no ReShade (tudo antes do trabalho planejado com o Reflex 2), compare **WarpStrike ligado contra WarpStrike desligado, com o ReShade instalado nos dois casos**. Uma comparação com o jogo limpo mede o ReShade, não o WarpStrike, e só vale como referência. Veja o [plano de desempenho](../PERFORMANCE.md) (em inglês).
+
 <!-- MÍDIA: clipe ou GIF A/B, warp desligado vs. ligado, mesmo flick, fps_max 60 num monitor de alta taxa. Entra em docs/media/ depois do primeiro teste. Veja docs/media/README.md. -->
 
 ## O que é
@@ -133,6 +136,9 @@ Não. Nunca.
 
 **Aumenta o meu fps?**
 Não. O jogo renderiza a mesma quantidade de quadros. O que pode mudar é a fluidez do giro entre eles e o quanto antes o movimento do mouse aparece na tela. Nada foi medido ainda.
+
+**Por que comparar com o WarpStrike desligado e não com o jogo limpo?**
+Porque o ReShade, de que o WarpStrike precisa, pode custar um pouco só por estar carregado. WarpStrike ligado contra desligado, com o ReShade nos dois, mostra o que o WarpStrike faz. O jogo limpo é só referência do custo do próprio ReShade.
 
 **Por que não usar o NVIDIA Reflex 2 ou o Reflex2Warp?**
 Os dois dependem de DirectX 12 e DLSS: o runtime da NVIDIA (`nvngx_latewarp.dll`) é carregado pelo DLSS. O CS2 renderiza em DirectX 11 e não tem DLSS. Veja [docs/REFERENCES.md](../REFERENCES.md).

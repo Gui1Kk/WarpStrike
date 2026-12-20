@@ -5,6 +5,9 @@
 > [!CAUTION]
 > Only on the disposable test account, with `-insecure -dev`, on a local server. When you finish, uninstall everything (`scripts\uninstall-all.ps1`). Read the [risk notice](../DISCLAIMER.md).
 
+> [!WARNING]
+> **ReShade has a cost of its own.** ReShade intercepts every DirectX 11 call CS2 makes, so just having it installed can cost a little performance and latency, even with WarpStrike switched off. For every test of this ReShade-based version (everything before the planned Reflex 2 work), compare **WarpStrike on against WarpStrike off, with ReShade installed in both**. A comparison against the clean game measures ReShade, not WarpStrike, and only counts as a reference. See [docs/PERFORMANCE.md](PERFORMANCE.md).
+
 Goal of the first round: find out how far stock FrameWarp already works in CS2 and what needs a patch. Each step depends on the one before it; stop at the first one that fails and write down what you saw.
 
 **Always:** test account, `-insecure -dev`, local server. For the server: console > `map de_dust2`, then `exec warpstrike_test` (bots stand still, infinite ammo, `fps_max 60`).

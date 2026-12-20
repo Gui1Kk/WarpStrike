@@ -9,6 +9,9 @@ English | [Português (Brasil)](pt-BR/INSTALL.md)
 > - **Uninstall after testing** (see [Uninstall](#uninstall-after-testing)) and remove `-insecure -dev` before you use the account to play.
 > - Even then, **we do not guarantee the account's safety afterwards**. We are not responsible for any loss. You have been warned.
 
+> [!WARNING]
+> **ReShade has a cost of its own.** ReShade intercepts every DirectX 11 call CS2 makes, so just having it installed can cost a little performance and latency, even with WarpStrike switched off. For every test of this ReShade-based version (everything before the planned Reflex 2 work), compare **WarpStrike on against WarpStrike off, with ReShade installed in both**. A comparison against the clean game measures ReShade, not WarpStrike, and only counts as a reference. See [docs/PERFORMANCE.md](PERFORMANCE.md).
+
 Everything here is for the test account, on a local server with bots. The practical rules are in [SAFETY.md](SAFETY.md).
 
 There are two ways in. **A** is the fastest for a first test: it uses the prebuilt FrameWarp release, and WarpStrike has no CS2 patches yet. **B** builds from this repository and becomes the way in once the CS2 patches exist.

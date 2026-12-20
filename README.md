@@ -26,6 +26,9 @@ English | [Português (Brasil)](docs/pt-BR/README.md)
 > [!IMPORTANT]
 > **Status: experimental.** Nothing here has been confirmed working in CS2 yet, and no performance or latency numbers have been measured. The first milestone is the [test plan](docs/TESTING.md).
 
+> [!WARNING]
+> **ReShade has a cost of its own.** ReShade intercepts every DirectX 11 call CS2 makes, so just having it installed can cost a little performance and latency, even with WarpStrike switched off. For every test of this ReShade-based version (everything before the planned Reflex 2 work), compare **WarpStrike on against WarpStrike off, with ReShade installed in both**. A comparison against the clean game measures ReShade, not WarpStrike, and only counts as a reference. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
 <!-- MEDIA: A/B clip or GIF, warp off vs. on, same flick, fps_max 60 on a high-refresh monitor. Goes in docs/media/ after the first test. See docs/media/README.md. -->
 
 ## What it is
@@ -133,6 +136,9 @@ No. Never.
 
 **Does it raise my fps?**
 No. The game renders the same number of frames. What can change is how smoothly the view turns between them and how soon a mouse movement shows on screen. Nothing has been measured yet.
+
+**Why compare against WarpStrike off instead of the clean game?**
+Because ReShade, which WarpStrike needs, can cost a little on its own just by being loaded. WarpStrike on against off, with ReShade in both, shows what WarpStrike does. The clean game is only a reference for ReShade's own cost.
 
 **Why not use NVIDIA Reflex 2 or Reflex2Warp?**
 Both depend on DirectX 12 and DLSS: NVIDIA's runtime (`nvngx_latewarp.dll`) is loaded through DLSS. CS2 renders with DirectX 11 and has no DLSS. See [docs/REFERENCES.md](docs/REFERENCES.md).

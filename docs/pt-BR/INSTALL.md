@@ -9,6 +9,9 @@
 > - **Desinstale depois dos testes** (seção [Desinstalar](#desinstalar-depois-dos-testes)) e tire o `-insecure -dev` antes de usar a conta para jogar.
 > - Mesmo assim, **não garantimos a segurança posterior da conta**. Não nos responsabilizamos por nenhuma perda. O aviso está dado.
 
+> [!WARNING]
+> **O ReShade tem um custo próprio.** O ReShade intercepta toda chamada de DirectX 11 que o CS2 faz, então só tê-lo instalado já pode custar um pouco de desempenho e latência, mesmo com o WarpStrike desligado. Em todo teste desta versão baseada no ReShade (tudo antes do trabalho planejado com o Reflex 2), compare **WarpStrike ligado contra WarpStrike desligado, com o ReShade instalado nos dois casos**. Uma comparação com o jogo limpo mede o ReShade, não o WarpStrike, e só vale como referência. Veja o [plano de desempenho](../PERFORMANCE.md) (em inglês).
+
 Tudo aqui é para a conta de teste, em servidor local com bots. As regras práticas estão no [SAFETY.md](SAFETY.md).
 
 São dois caminhos. O **A** é o mais rápido para o primeiro teste, porque usa o FrameWarp já compilado e, por enquanto, o WarpStrike ainda não tem patches. O **B** compila pelo repositório e passa a ser o caminho quando entrarem os patches do CS2.

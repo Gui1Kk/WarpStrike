@@ -23,6 +23,9 @@ It doesn't raise fps and isn't for matchmaking, Premier or FACEIT. It works on f
 What works so far: [[ONLY WHAT WAS SEEN]]
 
 **4/**
+On numbers: ReShade alone can cost a little performance and latency. Every comparison we post is WarpStrike on vs off, with ReShade installed in both, not vs the clean game.
+
+**5/**
 Repo (GPL-3.0), install guide and full risk notice: [[LINK]]
 
 Credit for the reprojection engine: FrameWarp by xPoiler [[LINK TO FRAMEWARP or @handle if he has one]]
@@ -45,6 +48,9 @@ Não aumenta o fps e não é para ranqueada, Premier ou FACEIT. Trabalha com qua
 O que já funciona: [[SÓ O QUE FOI VISTO]]
 
 **4/**
+Sobre os números: só o ReShade já pode custar um pouco de desempenho e latência. Toda comparação que postarmos é WarpStrike ligado vs desligado, com o ReShade instalado nos dois, e não vs o jogo limpo.
+
+**5/**
 Repositório (GPL-3.0), guia de instalação e aviso completo: [[LINK]]
 
 Crédito pelo motor de reprojeção: FrameWarp, do xPoiler [[LINK DO FRAMEWARP ou @ dele, se tiver]]

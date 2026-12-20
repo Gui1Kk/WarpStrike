@@ -27,6 +27,8 @@ WarpStrike takes a different route. It builds on [FrameWarp](https://github.com/
 
 [[A/B CLIP]]
 
+A note on numbers: ReShade, which WarpStrike runs on, can cost a little performance and latency just by being installed. So every comparison here is WarpStrike on against WarpStrike off, with ReShade installed in both, not against the clean game.
+
 It doesn't raise your fps, and it isn't for matchmaking, Premier or FACEIT. It works only on frames the game already rendered and changes nothing sent to the server. It doesn't bypass or hide from VAC, and never will.
 
 Repo (GPL-3.0): [[LINK]]. Test reports are the most useful help right now; there's an issue template for them.
@@ -54,6 +56,8 @@ O WarpStrike vai por outro caminho. Ele é construído sobre o [FrameWarp](https
 **Medições:** [[SÓ SE FOI MEDIDO: configuração + números + método, ou apague esta linha]]
 
 [[CLIPE A/B]]
+
+Sobre os números: o ReShade, sobre o qual o WarpStrike roda, pode custar um pouco de desempenho e latência só por estar instalado. Por isso toda comparação aqui é WarpStrike ligado contra desligado, com o ReShade instalado nos dois casos, e não contra o jogo limpo.
 
 Ele não aumenta o fps e não é para partida ranqueada, Premier ou FACEIT. Trabalha só com quadros que o jogo já renderizou e não muda nada do que vai para o servidor. Não burla nem se esconde do VAC, e nunca vai fazer isso.
 
