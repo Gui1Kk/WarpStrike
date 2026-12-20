@@ -7,8 +7,8 @@
 #
 # Layout of the package:
 #   framewarp\           FrameWarp as its own release lays it out (FrameWarp.addon64, FrameWarp\FrameWarpPresenter.exe,
-#                        XPAR.addonfx, install.ps1), built with WarpStrike's patches. install-cs2.ps1 -FrameWarpDir takes it.
-#   scripts\             install-cs2, uninstall-all, toggle-reshade, compare-presentmon (and common.ps1)
+#                        XPAR.addonfx), built with WarpStrike's patches. install-cs2.ps1 -FrameWarpDir takes it.
+#   scripts\             install-cs2, uninstall-all, toggle-reshade, compare-presentmon and their helpers
 #   cfg\, profiles\      the CS2 test config and FrameWarp profile
 #   DISCLAIMER.md, README.md, LICENSE, THIRD_PARTY_NOTICES.md
 #   SOURCE.md            GPL-3.0: where the corresponding source is (WarpStrike commit, FrameWarp commit, every patch)
@@ -32,7 +32,6 @@ $need = @(
     @{ From = (Join-Path $FrameWarpBuild "FrameWarp.addon64"); To = "framewarp\FrameWarp.addon64" },
     @{ From = (Join-Path $FrameWarpBuild "FrameWarp\FrameWarpPresenter.exe"); To = "framewarp\FrameWarp\FrameWarpPresenter.exe" },
     @{ From = (Join-Path $fw "shaders\XPAR.addonfx"); To = "framewarp\XPAR.addonfx" },
-    @{ From = (Join-Path $fw "tools\install.ps1"); To = "framewarp\install.ps1" },
     @{ From = (Join-Path $repo "DISCLAIMER.md"); To = "DISCLAIMER.md" },
     @{ From = (Join-Path $repo "README.md"); To = "README.md" },
     @{ From = (Join-Path $repo "LICENSE"); To = "LICENSE" },
@@ -40,11 +39,19 @@ $need = @(
     @{ From = (Join-Path $repo "cfg\warpstrike_test.cfg"); To = "cfg\warpstrike_test.cfg" },
     @{ From = (Join-Path $repo "profiles\cs2\FrameWarp.ini"); To = "profiles\cs2\FrameWarp.ini" }
 )
-foreach ($s in @("common.ps1", "install-cs2.ps1", "uninstall-all.ps1", "toggle-reshade.ps1", "compare-presentmon.ps1")) {
+foreach ($doc in @(
+    "CONTRIBUTING.md", "SECURITY.md", "patches\README.md",
+    "docs\ARCHITECTURE.md", "docs\REFERENCES.md", "docs\INSTALL.md", "docs\TESTING.md",
+    "docs\PERFORMANCE.md", "docs\SAFETY.md", "docs\pt-BR\README.md", "docs\pt-BR\INSTALL.md",
+    "docs\pt-BR\TESTING.md", "docs\pt-BR\SAFETY.md", "docs\pt-BR\DISCLAIMER.md", "docs\pt-BR\CONTRIBUTING.md"
+)) {
+    $need += @{ From = (Join-Path $repo $doc); To = $doc }
+}
+foreach ($s in @("common.ps1", "ownership.ps1", "storage.ps1", "install-cs2.ps1", "uninstall-all.ps1", "toggle-reshade.ps1", "compare-presentmon.ps1")) {
     $need += @{ From = (Join-Path $repo "scripts\$s"); To = "scripts\$s" }
 }
 $missing = @($need | Where-Object { -not (Test-Path -PathType Leaf $_.From) } | ForEach-Object { $_.From })
-if ($missing.Count) { throw "Missing for the package (run scripts\build.ps1 first; DISCLAIMER.md, uninstall-all.ps1 and compare-presentmon.ps1 arrive with PRs #1 and #2):`n  $($missing -join "`n  ")" }
+if ($missing.Count) { throw "Missing for the package (run scripts\build.ps1 first and check the source tree):`n  $($missing -join "`n  ")" }
 Write-Ok "All $($need.Count) files found"
 
 # GPL-3.0: the exact source of what is packaged.
@@ -56,15 +63,16 @@ if ($dirty.Count) { throw "The WarpStrike checkout has uncommitted changes. Comm
 Write-Step "Staging"
 $name = "WarpStrike-$Version"
 $out = Join-Path $OutDir $name
-if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
-if (Test-Path -LiteralPath "$out.zip") { Remove-Item -LiteralPath "$out.zip" -Force }
+foreach ($path in @($out, "$out.zip", "$out.zip.sha256")) {
+    if (Test-Path -LiteralPath $path) { throw "Output exists. Choose a new version or -OutDir: $path" }
+}
 foreach ($f in $need) {
     $dst = Join-Path $out $f.To
     New-Item -ItemType Directory -Force (Split-Path -Parent $dst) | Out-Null
     Copy-Item -LiteralPath $f.From -Destination $dst
 }
 $nv = @(Get-ChildItem -Recurse -File $out | Where-Object { $_.Name -like "nvngx_*.dll" })
-if ($nv.Count) { Remove-Item -LiteralPath $out -Recurse -Force; throw "NVIDIA runtime DLLs must never be packaged: $($nv.Name -join ', ')" }
+if ($nv.Count) { throw "NVIDIA runtime DLLs must never be packaged: $($nv.Name -join ', ')" }
 
 $seriesFile = Join-Path $repo "patches\series"
 $patchLines = @()
