@@ -151,7 +151,7 @@ O FrameWarp suporta Vulkan, mas o WarpStrike mira primeiro o DirectX 11, que é 
 
 ## Como contribuir
 
-O que mais ajuda agora são relatórios de teste: abra uma issue com o modelo **Test report**. Veja o [CONTRIBUTING.md](CONTRIBUTING.md).
+O que mais ajuda agora são relatórios de teste: abra uma issue com o modelo **Test report**. Pull requests vão para a branch `dev`. Veja o [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Créditos e licença
 

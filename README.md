@@ -151,7 +151,7 @@ FrameWarp supports Vulkan, but WarpStrike targets CS2's default DirectX 11 rende
 
 ## Contributing
 
-Test reports are the most useful thing right now: open an issue with the **Test report** template. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Test reports are the most useful thing right now: open an issue with the **Test report** template. Pull requests go to the `dev` branch. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits and licence
 

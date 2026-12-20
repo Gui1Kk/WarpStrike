@@ -11,6 +11,7 @@
 
 ## Checklist
 
+- [ ] This pull request targets `dev`, not `main` (see CONTRIBUTING.md).
 - [ ] Nothing here bypasses, disables or hides from any anti-cheat.
 - [ ] No NVIDIA runtime DLLs or other files we may not redistribute.
 - [ ] Performance or latency claims come with the measurement behind them.

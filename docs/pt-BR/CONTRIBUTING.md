@@ -6,6 +6,12 @@ Obrigado pela ajuda. Leia antes o [DISCLAIMER.md](DISCLAIMER.md): todo teste rod
 
 **Relatórios de teste** são a contribuição mais útil agora. Siga o [plano de testes](TESTING.md) e abra uma issue com o modelo **Test report**. Anexe o `ReShade.log`, os logs do FrameWarp e, se der, prints ou um clipe curto.
 
+**Branches:**
+
+- Abra todo pull request para a **`dev`**, nunca para a `main`. Pull requests para a `main` são fechados ou redirecionados para a `dev`.
+- Só o maintainer faz merge na `dev`, depois de revisar.
+- Só o maintainer leva a `dev` para a `main`, quando um conjunto de mudanças está testado.
+
 **Código e patches:**
 
 - Mudanças no FrameWarp entram em `patches/` como arquivos de `git format-patch`, um problema por patch, listados em `patches/series`. Veja [patches/README.md](../../patches/README.md).
