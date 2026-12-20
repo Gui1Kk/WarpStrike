@@ -3,12 +3,12 @@
 > Tradução para o português do [TESTING.md](../TESTING.md).
 
 > [!WARNING]
-> **O ReShade tem um custo próprio.** O ReShade intercepta toda chamada de DirectX 11 que o CS2 faz, então só tê-lo instalado já pode custar um pouco de desempenho e latência, mesmo com o WarpStrike desligado. Em todo teste desta versão baseada no ReShade (tudo antes do trabalho planejado com o Reflex 2), compare **WarpStrike ligado contra WarpStrike desligado, com o ReShade instalado nos dois casos**. Uma comparação com o jogo limpo mede o ReShade, não o WarpStrike, e só vale como referência. Veja o [plano de desempenho](../PERFORMANCE.md) (em inglês).
+> **O ReShade tem um custo próprio.** O ReShade intercepta toda chamada de DirectX 11 que o CS2 faz, então só tê-lo instalado já pode custar um pouco de desempenho e latência, mesmo com o WarpStrike desligado. Em todo teste desta versão baseada no ReShade (tudo antes do trabalho planejado com o Reflex 2), compare **WarpStrike ligado contra WarpStrike desligado, com o ReShade instalado nos dois casos**. Para isolar o custo do ReShade, compare apenas o ReShade com o jogo limpo. Veja o [plano de desempenho](../PERFORMANCE.md) (em inglês).
 
 Objetivo da primeira rodada: saber até onde o FrameWarp original já funciona no CS2 e o que precisa de patch. Cada passo depende do anterior; pare no primeiro que falhar e anote.
 
 > [!CAUTION]
-> Só na conta de teste descartável, com `-insecure -dev`, em servidor local. Ao terminar, desinstale tudo (`scripts\uninstall-all.ps1`). Leia o [aviso de risco](DISCLAIMER.md).
+> Só na conta de teste descartável, com `-insecure -dev`, em servidor local. Ao terminar, desinstale o WarpStrike e remova o ReShade separadamente (`scripts\uninstall-all.ps1`). Leia o [aviso de risco](DISCLAIMER.md).
 
 **Sempre:** conta de teste, `-insecure -dev -windowed -noborder`, servidor local. Para o servidor: console > `map de_dust2`, depois `exec warpstrike_test` (deixa os bots parados, munição infinita e `fps_max 60`).
 
@@ -74,4 +74,6 @@ Só depois que os passos 1 a 4 passarem.
 - Prints do painel XPAR e, se der, um vídeo curto.
 - Se preferir, use o modelo de issue **Test report** no GitHub.
 
-Ao terminar: `scripts\uninstall-all.ps1`, tire o `-insecure -dev` das opções de inicialização e verifique os arquivos do jogo na Steam. Veja [Desinstalar depois dos testes](INSTALL.md#desinstalar-depois-dos-testes).
+Ao terminar: `scripts\uninstall-all.ps1`, remova o ReShade separadamente, tire o `-insecure -dev` das opções de inicialização e verifique os arquivos do jogo na Steam. Veja [Desinstalar depois dos testes](INSTALL.md#desinstalar-depois-dos-testes).
+
+Depois dos testes, remova o ReShade separadamente pelo instalador dele. Oculte caminhos privados, contas e opções de inicialização antes de compartilhar logs. Show original serve apenas para comparação visual. Desligue o XPAR para medir a referência.

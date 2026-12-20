@@ -1,102 +1,92 @@
-# Removes everything WarpStrike, FrameWarp and ReShade put into CS2, for when testing is over.
-# Run it after every test session, before the account is used for anything else.
-#
-#   powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1 -Yes        # don't ask before deleting
-#   powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1 -KeepReShade # remove only FrameWarp and WarpStrike
-#   powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1 -CS2Dir "D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive"
-#
-# Order:
-#   1. FrameWarp's own uninstaller (tools\install.ps1 -Uninstall), when ReShade is still active, so it can
-#      undo exactly what it recorded.
-#   2. Deletes a fixed list of names, and nothing else:
-#        game\bin\win64: FrameWarp.addon64, FrameWarp\, reshade-shaders\Shaders\XPAR.fx and XPAR.addonfx,
-#                        and ReShade's dxgi.dll (only if the file really is ReShade), ReShade.ini, ReShade.log,
-#                        ReShadePreset.ini and reshade-shaders\
-#        game\csgo\cfg:  warpstrike_test.cfg
-#        the game root:  warpstrike_disabled\ (where scripts\toggle-reshade.ps1 -Off parks the files)
-#   3. Checks that nothing is left and reminds you of the steps only you can do in Steam.
-param(
-    [string]$CS2Dir,
-    [string]$SteamPath,
-    [switch]$Yes,
-    [switch]$KeepReShade
-)
-$ErrorActionPreference = "Stop"
+# Remove only verified WarpStrike copies. ReShade is managed separately.
+param([string]$CS2Dir, [string]$SteamPath, [switch]$Yes, [switch]$KeepReShade, [switch]$Purge, [switch]$Preview)
+$ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\common.ps1"
-$repo = Split-Path -Parent $PSScriptRoot
+. "$PSScriptRoot\storage.ps1"
 
-Write-Step "Finding CS2"
 $bin = Find-CS2BinDir $CS2Dir $SteamPath
-if (-not $bin) { throw "cs2.exe not found. Pass the CS2 folder with -CS2Dir." }
-Write-Ok $bin
-if (Test-CS2Running) { throw "CS2 is running. Close it first." }
-
-$gameRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $bin))   # ...\Counter-Strike Global Offensive
-$cfgFile = Join-Path (Split-Path -Parent (Split-Path -Parent $bin)) "csgo\cfg\warpstrike_test.cfg"
-$parking = Join-Path $gameRoot "warpstrike_disabled"
-$dxgi = Join-Path $bin "dxgi.dll"
-
-# 1. FrameWarp's uninstaller needs ReShade in place to find its folder; it is optional here.
-$fwInstaller = Join-Path $repo "upstream\FrameWarp\tools\install.ps1"
-if ((Test-Path (Join-Path $bin "FrameWarp.addon64")) -and (Test-IsReShade $dxgi) -and (Test-Path $fwInstaller)) {
-    Write-Step "Running FrameWarp's uninstaller"
-    & $fwInstaller -GameDir $bin -Uninstall -NoCvar
-}
-
-# 2. The fixed list.
-$targets = @(
-    (Join-Path $bin "FrameWarp.addon64"),
-    (Join-Path $bin "FrameWarp"),
-    (Join-Path $bin "reshade-shaders\Shaders\XPAR.fx"),
-    (Join-Path $bin "reshade-shaders\Shaders\XPAR.addonfx"),
-    $cfgFile,
-    $parking
-)
-if (-not $KeepReShade) {
-    if (Test-IsReShade $dxgi) { $targets += $dxgi }
-    elseif (Test-Path $dxgi) { Write-Warn "dxgi.dll in $bin is not ReShade's, so it stays. Check where it came from." }
-    $targets += @(
-        (Join-Path $bin "ReShade.ini"),
-        (Join-Path $bin "ReShade.log"),
-        (Join-Path $bin "ReShadePreset.ini"),
-        (Join-Path $bin "reshade-shaders")
-    )
-}
-$found = @($targets | Where-Object { Test-Path -LiteralPath $_ })
-
-if ($found.Count -eq 0) {
-    Write-Step "Nothing to remove"
-} else {
-    Write-Step "These will be deleted"
-    foreach ($p in $found) { Write-Host "    $p" }
-    if (-not $Yes) {
-        $answer = (Read-Host "Delete them? Type YES to confirm").Trim()
-        if ($answer -notmatch '^YES$') { Write-Host "Nothing changed."; return }
+if (!$bin) { throw 'CS2 folder not found.' }
+if (Test-CS2Running) { throw 'Close CS2 first.' }
+$layout = Get-Layout $bin
+$store = Get-StorePath $layout
+$parked = Test-Path -LiteralPath $store
+if ($parked -and (Test-Path -LiteralPath $layout.Receipt)) { throw 'Conflicting installation and storage.' }
+if ($Purge) {
+    if ($KeepReShade -or $Yes) { throw 'Purge requires interactive review. Omit -KeepReShade and -Yes.' }
+    if ($parked) {
+        $root = "$store\files"
+        $items = @(Get-ParkedInventory $store)
+    } else {
+        $root = [IO.Path]::GetDirectoryName($layout.Receipt)
+        $items = @(Get-Inventory $layout)
     }
-    foreach ($p in $found) {
-        Remove-Item -LiteralPath $p -Recurse -Force
-        Write-Ok "Removed $p"
+    Write-Step 'Permanent removal plan'
+    Write-Warn 'Includes local ReShade settings, presets, effects, FrameWarp logs, captures and local caches.'
+    Write-Warn 'Review the list. Back up personal settings and effects before confirming.'
+    foreach ($item in $items) { Write-Host (Join-Path $root $item.Relative) }
+    if ($parked) { Write-Host "$store\inventory.txt" }
+    if ($Preview) { return }
+    foreach ($entry in $items) {
+        if ($entry.Hash -eq 'DIR') { continue }
+        $path = Join-Path $root $entry.Relative
+        if ((Get-Item -LiteralPath $path -Force).IsReadOnly) { throw "Review read-only file: $path" }
+        if ($entry.Relative -match '^game\\bin\\win64\\FrameWarp\\' -and
+            $entry.Relative -notmatch '\\(FrameWarpPresenter\.exe|profiles\\(cs2|default)\.txt|(?:logs|captures|recordings|shadercache)\\.+)$') {
+            throw "Unexpected FrameWarp file. Preserve it separately before purge: $path"
+        }
     }
+    if ((Read-Host 'Type PURGE to permanently delete the listed installation') -cne 'PURGE') {
+        Write-Host 'Nothing changed.'
+        return
+    }
+    if (Test-CS2Running) { throw 'Close CS2 first.' }
+    $now = if ($parked) { Get-ParkedInventory $store } else { Get-Inventory $layout }
+    if ((Get-Snapshot $now) -cne (Get-Snapshot $items)) { throw 'Inventory changed. Nothing deleted.' }
+    foreach ($item in $items) {
+        if ($item.Hash -eq 'DIR') { continue }
+        $path = Join-Path $root $item.Relative
+        Assert-LocalPath $path
+        if ((Get-FileHash -LiteralPath $path).Hash -ne $item.Hash) { throw "Changed file: $path" }
+        [IO.File]::Delete($path)
+    }
+    foreach ($dir in ($items | Where-Object Hash -eq 'DIR' | Sort-Object { $_.Relative.Length } -Descending)) {
+        $path = Join-Path $root $dir.Relative
+        Assert-LocalPath $path
+        [IO.Directory]::Delete($path,$false)
+    }
+    if ($parked) { Remove-StoreMetadata $store }
+    Write-Ok 'Listed installation removed. Shared caches and external locations were not touched.'
+    return
 }
-
-# 3. Check and remind.
-Write-Step "Checking"
-$left = @()
-foreach ($name in @("FrameWarp.addon64", "FrameWarp")) {
-    if (Test-Path (Join-Path $bin $name)) { $left += $name }
+if ($parked) { throw 'Installation parked. Restore with -On for standard removal, or review -Purge -Preview.' }
+$files = @(Get-VerifiedFiles $layout)
+$loader = $files | Where-Object Key -eq Loader
+if ($loader -and $loader.Path -eq $loader.Parked) {
+    throw 'ReShade is parked. Restore the verified files with toggle-reshade.ps1 -On before removal.'
 }
-if (Test-IsReShade $dxgi) { $left += "dxgi.dll (ReShade)" }
-if ($left.Count) {
-    Write-Warn "Still in ${bin}: $($left -join ', '). Do not start CS2 without -insecure -dev."
-    if ($KeepReShade) { Write-Host "    (-KeepReShade was used, so ReShade stays on purpose.)" }
-} else {
-    Write-Ok "Nothing from ReShade, FrameWarp or WarpStrike is left in $bin."
+$owned = @($files | Where-Object Key -ne Loader)
+$receiptHash = (Get-FileHash -LiteralPath $layout.Receipt).Hash
+Write-Step 'Verified files to remove'
+foreach ($file in $owned) { Write-Host $file.Path }
+Write-Host $layout.Receipt
+Write-Warn 'ReShade, presets, user files and directories stay in place.'
+if ($Preview) { return }
+if (!$Yes -and (Read-Host 'Type YES to confirm') -cne 'YES') {
+    Write-Host 'Nothing changed.'
+    return
 }
-
-Write-Host ""
-Write-Host "Two steps only you can do, in Steam:" -ForegroundColor Yellow
-Write-Host "  1. Remove -insecure -dev from CS2's launch options (CS2 > Properties > General)."
-Write-Host "  2. Verify the game files (CS2 > Properties > Installed Files > Verify integrity of game files)."
-Write-Host ""
-Write-Host "Even after this, the account's safety is not guaranteed. See DISCLAIMER.md."
+if (Test-CS2Running) { throw 'Close CS2 first.' }
+foreach ($file in $owned) {
+    Assert-LocalPath $file.Path
+    if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) {
+        throw "Changed since confirmation: $($file.Path)"
+    }
+    [IO.File]::Delete($file.Path)
+}
+Assert-LocalPath $layout.Receipt
+if ((Get-FileHash -LiteralPath $layout.Receipt).Hash -ne $receiptHash) { throw 'Receipt changed.' }
+[IO.File]::Delete($layout.Receipt)
+Write-Ok 'Verified WarpStrike copies removed. Inspect remaining files manually.'
+if (!$KeepReShade) {
+    Write-Warn 'Use the ReShade installer separately to remove ReShade. See docs\INSTALL.md before further use.'
+}

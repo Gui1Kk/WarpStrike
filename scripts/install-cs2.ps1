@@ -8,11 +8,9 @@
 # Before installing, it shows the risk notice (DISCLAIMER.md) and asks you to type YES.
 # -AcceptRisk skips that question, for when you have already read and accepted it.
 #
-# -FrameWarpDir: an extracted FrameWarp release (the folder with FrameWarp.addon64 and install.ps1).
+# -FrameWarpDir: an extracted FrameWarp release (the folder with FrameWarp.addon64 and XPAR.addonfx).
 #                Without it, the build from scripts\build.ps1 is used (upstream\FrameWarp\build\Release).
 #
-# The copying itself is done by FrameWarp's own installer (tools\install.ps1), which records what it
-# changed so -Uninstall reverts exactly that. This script finds CS2, checks ReShade and -insecure -dev first.
 param(
     [string]$FrameWarpDir,
     [string]$CS2Dir,
@@ -25,17 +23,19 @@ $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\common.ps1"
 $repo = Split-Path -Parent $PSScriptRoot
 
-if (-not $Uninstall) {
-    Write-Host ""
-    Write-Host "WarpStrike risk notice (full text: DISCLAIMER.md)" -ForegroundColor Yellow
-    Write-Host "  - Start CS2 with this installed ONLY with the launch options: -insecure -dev"
-    Write-Host "  - Use a disposable test account with nothing of value, offline with bots only."
-    Write-Host "  - Uninstall after testing (scripts\uninstall-all.ps1), before using the account to play."
-    Write-Host "  - Even then, the account's safety is NOT guaranteed. No liability for any loss: you have been warned."
-    if (-not $AcceptRisk) {
-        $answer = (Read-Host "Type YES to accept and continue").Trim()
-        if ($answer -notmatch '^YES$') { Write-Host "Nothing changed."; return }
-    }
+if ($Uninstall) {
+    & "$PSScriptRoot\uninstall-all.ps1" -CS2Dir $CS2Dir -SteamPath $SteamPath -KeepReShade
+    return
+}
+Write-Host ""
+Write-Host "WarpStrike risk notice (full text: DISCLAIMER.md)" -ForegroundColor Yellow
+Write-Host "  - Start CS2 with this installed ONLY with the launch options: -insecure -dev"
+Write-Host "  - Use a disposable test account with nothing of value, offline with bots only."
+Write-Host "  - Uninstall after testing (scripts\uninstall-all.ps1), before using the account to play."
+Write-Host "  - Even then, the account's safety is NOT guaranteed. No liability for any loss: you have been warned."
+if (-not $AcceptRisk) {
+    $answer = (Read-Host "Type YES to accept and continue").Trim()
+    if ($answer -cnotmatch '^YES$') { Write-Host "Nothing changed."; return }
 }
 
 Write-Step "Finding CS2"
@@ -45,29 +45,9 @@ Write-Ok $bin
 
 if (Test-CS2Running) { throw "CS2 is running. Close it first." }
 
-# FrameWarp's installer: from a release folder, or from the source tree after scripts\build.ps1.
-if ($FrameWarpDir) {
-    $installer = Join-Path $FrameWarpDir "install.ps1"
-    if (-not (Test-Path (Join-Path $FrameWarpDir "FrameWarp.addon64"))) { throw "FrameWarp.addon64 not found in $FrameWarpDir." }
-} else {
-    $installer = Join-Path $repo "upstream\FrameWarp\tools\install.ps1"
-    $built = Join-Path $repo "upstream\FrameWarp\build\Release\FrameWarp.addon64"
-    if (-not $Uninstall -and -not (Test-Path $built)) {
-        throw "No build found ($built). Run scripts\build.ps1 first, or pass -FrameWarpDir with an extracted FrameWarp release."
-    }
-}
-if (-not (Test-Path $installer)) { throw "FrameWarp installer not found: $installer (did you clone with --recursive?)" }
-
-if ($Uninstall) {
-    Write-Step "Removing FrameWarp from CS2"
-    & $installer -GameDir $bin -Uninstall -NoCvar
-    $cfg = Join-Path (Split-Path -Parent (Split-Path -Parent $bin)) "csgo\cfg\warpstrike_test.cfg"
-    if (Test-Path $cfg) { Remove-Item -Force $cfg; Write-Ok "Removed $cfg" }
-    Write-Host ""
-    Write-Host "ReShade itself is still installed. To remove everything, run scripts\uninstall-all.ps1."
-    return
-}
-
+. "$PSScriptRoot\storage.ps1"
+$layout = Get-Layout $bin
+if (Test-Path -LiteralPath (Get-StorePath $layout)) { throw "Installation parked. Use -On instead." }
 Write-Step "Checking ReShade"
 $dxgi = Join-Path $bin "dxgi.dll"
 if (-not (Test-IsReShade $dxgi)) {
@@ -85,28 +65,66 @@ if ($opts.Count -eq 0) {
     foreach ($o in $opts) {
         $hasInsecure = $o.LaunchOptions -match '(^|\s)-insecure(\s|$)'
         $hasDev = $o.LaunchOptions -match '(^|\s)-dev(\s|$)'
-        if ($hasInsecure -and $hasDev) { Write-Ok "Steam user $($o.User): $($o.LaunchOptions)" }
-        else { Write-Warn "Steam user $($o.User) is missing -insecure -dev: '$($o.LaunchOptions)'. Add both before starting CS2 with ReShade." }
+        if ($hasInsecure -and $hasDev) { Write-Ok "Both launch options found." }
+        else { Write-Warn "Launch options incomplete. Add both before starting CS2 with ReShade." }
         if ($o.LaunchOptions -notmatch '(^|\s)-windowed(\s|$)' -or $o.LaunchOptions -notmatch '(^|\s)-noborder(\s|$)') {
-            Write-Warn "Steam user $($o.User): add -windowed -noborder too, so CS2 starts in Fullscreen Windowed (or set it in Settings > Video)."
+            Write-Warn "Check Fullscreen Windowed in Video settings or add -windowed -noborder."
         }
     }
 }
 
-Write-Step "Installing FrameWarp"
-& $installer -GameDir $bin -NoCvar
-
-if (-not $NoConfig) {
-    Write-Step "Copying the test config"
-    $cfgDir = Join-Path (Split-Path -Parent (Split-Path -Parent $bin)) "csgo\cfg"
-    if (Test-Path $cfgDir) {
-        Copy-Item -Force (Join-Path $repo "cfg\warpstrike_test.cfg") $cfgDir
-        Write-Ok "$cfgDir\warpstrike_test.cfg (run it in the console with: exec warpstrike_test)"
-    } else {
-        Write-Warn "CS2's cfg folder not found at $cfgDir; copy cfg\warpstrike_test.cfg there yourself."
+Write-Step "Checking destinations"
+$source = if ($FrameWarpDir) { (Resolve-Path -LiteralPath $FrameWarpDir).Path } else { "$repo\upstream\FrameWarp\build\Release" }
+$inputs = [ordered]@{
+    Addon = "$source\FrameWarp.addon64"
+    Presenter = "$source\FrameWarp\FrameWarpPresenter.exe"
+    Shader = "$source\XPAR.addonfx"
+}
+if (!$FrameWarpDir) { $inputs.Shader = "$repo\upstream\FrameWarp\shaders\XPAR.addonfx" }
+if (!$NoConfig) { $inputs.Config = "$repo\cfg\warpstrike_test.cfg" }
+foreach ($p in @($layout.Receipt, "$bin\FrameWarp\FrameWarpPresenter.dll", "$bin\reshade-shaders\Shaders\XPAR.fx",
+                 "$bin\ReprojectionDiagnostics.addon64", "$bin\FrameWarp.addon64")) {
+    if (Test-Path -LiteralPath $p) { throw "Existing installation or collision: $p" }
+}
+foreach ($leaf in 'dxgi.dll','FrameWarp','FrameWarpPresenter.exe','FrameWarp.addon64') {
+    if (Test-Path -LiteralPath (Join-Path $layout.Park $leaf)) { throw "Review parked files first: $leaf" }
+}
+$hashes = [ordered]@{ Loader = (Get-FileHash -LiteralPath $layout.Loader).Hash }
+foreach ($key in $inputs.Keys) {
+    $dest = $layout[$key]
+    if (Test-Path -LiteralPath $dest) { throw "Refusing to replace $dest" }
+    if ($key -ne 'Presenter' -and !(Test-Path -LiteralPath ([IO.Path]::GetDirectoryName($dest)) -PathType Container)) {
+        throw "Missing destination folder for $dest"
     }
+    if (!(Test-Path -LiteralPath $inputs[$key] -PathType Leaf)) { throw "Missing $($inputs[$key])" }
+    $hashes[$key] = (Get-FileHash -LiteralPath $inputs[$key]).Hash
 }
 
-Write-Host ""
-Write-Host "Done. Next: docs\TESTING.md. Start CS2 with -insecure -dev, a local map with bots, then Home > Add-ons > XPAR."
-Write-Host "When testing is over: scripts\uninstall-all.ps1, then remove -insecure -dev and verify the game files in Steam."
+# Never overwrite a destination. On failure roll back only completed copies.
+$created = @()
+try {
+    [void][IO.Directory]::CreateDirectory("$bin\FrameWarp")
+    foreach ($key in $inputs.Keys) {
+        $dest = $layout[$key]
+        Assert-LocalPath $dest
+        [IO.File]::Copy([IO.Path]::GetFullPath($inputs[$key]), $dest, $false)
+        $created += $key
+        if ((Get-FileHash -LiteralPath $dest).Hash -ne $hashes[$key]) { throw "Copy changed: $dest" }
+    }
+    $json = @{Schema='WarpStrike/1'; Hashes=$hashes} | ConvertTo-Json
+    $stream = [IO.File]::Open($layout.Receipt, 'CreateNew','Write','None')
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+        $stream.Write($bytes,0,$bytes.Length)
+    } finally { $stream.Dispose() }
+} catch {
+    foreach ($key in $created) {
+        Assert-LocalPath $layout[$key]
+        if ((Get-FileHash -LiteralPath $layout[$key]).Hash -eq $hashes[$key]) {
+            [IO.File]::Delete($layout[$key])
+        }
+    }
+    throw
+}
+Write-Ok "Installed. Receipt: $($layout.Receipt)"
+Write-Warn "Confirm full add-on support separately. Follow docs\TESTING.md and docs\INSTALL.md for removal."

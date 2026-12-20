@@ -16,142 +16,55 @@ English | [Português (Brasil)](docs/pt-BR/README.md)
 </div>
 
 > [!CAUTION]
-> **Read the [risk notice](DISCLAIMER.md) before installing.**
-> - Start CS2 with WarpStrike installed **only** with the launch options **`-insecure -dev`**.
-> - Use a **disposable test account with nothing of value**, offline, on a local server with bots.
-> - **Uninstall it after testing** (`scripts\uninstall-all.ps1`) and remove `-insecure -dev` before you use that account to play.
-> - Even after uninstalling, **we do not guarantee the account's safety**.
-> - WarpStrike is provided as is, with no warranty. **We are not responsible for any loss**, bans included. You have been warned.
+> **Offline experiment.** Read the [risk notice](DISCLAIMER.md) before installing. Use a disposable test account with nothing of value and a local server with bots. Never join online matches, Premier or FACEIT. Launch options cannot guarantee account safety. This project comes without warranty.
 
-> [!IMPORTANT]
-> **Status: experimental.** Nothing here has been confirmed working in CS2 yet, and no performance or latency numbers have been measured. The first milestone is the [test plan](docs/TESTING.md).
+WarpStrike tests whether CS2 on DirectX 11 can respond sooner to mouse movement. ReShade supplies a rendered frame and depth data. XPAR, FrameWarp's default engine, reprojects the image using the latest camera orientation. The challenge in CS2 is to keep the crosshair, HUD and weapon steady while the scene moves.
 
-> [!WARNING]
-> **ReShade has a cost of its own.** ReShade intercepts every DirectX 11 call CS2 makes, so just having it installed can cost a little performance and latency, even with WarpStrike switched off. For every test of this ReShade-based version (everything before the planned Reflex 2 work), compare **WarpStrike on against WarpStrike off, with ReShade installed in both**. A comparison against the clean game measures ReShade, not WarpStrike, and only counts as a reference. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+## What has been verified
 
-<!-- MEDIA: A/B clip or GIF, warp off vs. on, same flick, fps_max 60 on a high-refresh monitor. Goes in docs/media/ after the first test. See docs/media/README.md. -->
-
-## What it is
-
-When a game renders fewer frames than your monitor shows, every refresh repeats an image that was aimed where your camera pointed one or more frames ago. Frame warp fixes the part of that you can see: right before each refresh, it takes the newest finished frame and moves it to where your mouse points *now*.
-
-The goal is a CS2 that turns as smoothly as your monitor refreshes and answers the mouse sooner, without changing anything the game sends to the server. Whether it gets there in CS2, and by how much, is what the tests are for.
-
-## How it works
-
-```text
-mouse ──► newest yaw/pitch ──┐
-                             ▼
-CS2 frame (colour + depth + camera) ──► reproject to the new camera ──► HUD and weapon kept still ──► display
-                             ▲
-refresh clock (every vblank) ┘
-```
-
-- **ReShade** loads into CS2 and gives access to each finished frame and its depth buffer.
-- **[FrameWarp](https://github.com/xPoiler/Reshade-Asynchronous-Reprojection)** by xPoiler does the reprojection: an add-on inside the game copies the frame out, and a separate presenter process warps it at the display's refresh rate and shows it in an overlay. It already supports DirectX 11 games without DLSS.
-- **WarpStrike** is the CS2 part on top: install and removal scripts, a test profile and configs, a test plan, and, once testing shows what breaks, patches for the HUD (Panorama) and the viewmodel, which must not move with the world.
-
-Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Status
-
-| Piece | State |
+| Component | Local evidence on Windows |
 |---|---|
-| FrameWarp 2.5.0 as the engine | Included as a submodule, unchanged |
-| Install, uninstall and toggle scripts | Written; checked on mock folders only, not on Windows |
-| Test profile and offline config | Written; not run in CS2 |
-| HUD (Panorama) kept still | Not started; depends on the first test |
-| Viewmodel kept still | Not started; depends on the first test |
-| Latency and frame pacing measurements | Not done |
-| Prebuilt release | None yet |
+| Release x64 build | FrameWarp 2.5.0 at `15f6e56` with the [patches](patches/README.md) from `dev` and 148 embedded shaders |
+| D3D11 → D3D12 transport | Synthetic textures matched pixel for pixel |
+| XPAR | `pipeline_tests.exe --xpar` passed the identity, rotation and parallax checks |
+| NVIDIA Latewarp | The optional comparison stopped because `nvngx_latewarp.dll` was missing. XPAR runs without it |
+| Installation and removal | Tested with mock files in temporary directories |
+| CS2 | In-game validation and measurements of FPS, latency and frame pacing are still pending |
 
-## Requirements
+## First offline test
 
-- Windows 10 1703+ or Windows 11, with Hardware-accelerated GPU scheduling on
-- CS2 on DirectX 11 (the default; no `-vulkan`), in **Fullscreen Windowed** mode (forced by `-windowed -noborder`, below)
-- [ReShade](https://reshade.me) 6.x **with full add-on support**, installed for `cs2.exe`
-- Microsoft Visual C++ Redistributable 2015–2022 (x64)
-- Launch options **`-insecure -dev -windowed -noborder`**: `-insecure -dev` are required for safety; `-windowed -noborder` start CS2 as a borderless window, which is Fullscreen Windowed at your desktop resolution
-- To build from source: Visual Studio 2022 (MSVC x64), CMake 3.24+, Git
+Read the [installation guide](docs/INSTALL.md) and [test plan](docs/TESTING.md). Use Windows 10 or 11, DirectX 11, ReShade 6.x with full add-on support and the Visual C++ x64 Redistributable. Set `-insecure -dev -windowed -noborder` on the test account and verify **Fullscreen Windowed** in the video settings.
 
-## Install
-
-Full guide: [docs/INSTALL.md](docs/INSTALL.md) ([Português](docs/pt-BR/INSTALL.md)). The short version, with ReShade already installed for `cs2.exe` and the [FrameWarp 2.5.0 release](https://github.com/xPoiler/Reshade-Asynchronous-Reprojection/releases) extracted:
+To test the patches, build `dev` with Git, CMake 3.24+ and Visual Studio 2022 with x64 C++ support. Use a dedicated checkout outside the game folder. The build script resets the submodule and discards local changes inside it. The first build downloads the DLSS SDK required for compilation.
 
 ```powershell
-git clone --recursive https://github.com/Gui1Kk/WarpStrike
+git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike
 cd WarpStrike
-powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1 -FrameWarpDir "C:\path\to\FrameWarp-2.5.0"
+.\scripts\build.ps1
 ```
 
-Then set the launch options on the test account:
+With the game closed and ReShade installed, run `.\scripts\install-cs2.ps1`. The original FrameWarp distribution is a reference build without the patches. For an extracted WarpStrike package, run `.\scripts\install-cs2.ps1 -FrameWarpDir .\framewarp` from the package root.
 
-```
--insecure -dev -windowed -noborder
-```
+## Pause, restore or remove
 
-## Uninstall
+Close CS2 and choose one operation. Use the same WarpStrike checkout for each command.
 
-After every test session, before the account is used for anything else:
+| Goal | Command |
+|---|---|
+| Check status | `.\scripts\toggle-reshade.ps1 -Status` |
+| Store the installation outside the game | `.\scripts\toggle-reshade.ps1 -Off` |
+| Restore without rebuilding or reinstalling | `.\scripts\toggle-reshade.ps1 -On` |
+| Remove only verified WarpStrike copies | `.\scripts\uninstall-all.ps1` |
+| Preview full removal | `.\scripts\uninstall-all.ps1 -Purge -Preview` |
+| Remove the active or stored installation | `.\scripts\uninstall-all.ps1 -Purge` |
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1
-```
+Pausing stores files in `local-state\<id>` inside the project, outside Git. Keep that folder to restore the installation. Standard removal requires restoring first and leaves ReShade for its own installer. **Confirming `PURGE` also deletes the listed presets, effects, captures and local caches.** Back up anything you want to keep first. Shared caches and custom external paths are outside its scope. Follow the [removal procedure](docs/INSTALL.md#uninstall-after-testing) when testing ends.
 
-Then remove `-insecure -dev` from the launch options and verify the game files in Steam. The script lists everything it will delete and asks first; see [docs/INSTALL.md](docs/INSTALL.md#uninstall-after-testing).
+## Measurement and contributions
 
-## Repository layout
+Compare XPAR enabled versus disabled with ReShade loaded in both runs. To estimate residual overhead, compare disabled XPAR against ReShade alone. The `-Off` command removes the loader and changes the baseline. *Show original* is a visual comparison.
 
-```text
-WarpStrike/
-├── upstream/FrameWarp/   FrameWarp (git submodule, pinned to 2.5.0)
-├── patches/              CS2 changes to FrameWarp, applied at build time (none yet)
-├── profiles/cs2/         FrameWarp settings for CS2 tests
-├── cfg/                  console config for an offline test server
-├── scripts/              build, install, uninstall, toggle
-├── docs/                 install guide, test plan, architecture, safety, references
-│   └── pt-BR/            Portuguese translation
-└── .github/              issue and pull request templates
-```
-
-## Roadmap
-
-1. **Baseline:** stock FrameWarp in CS2 offline. Does ReShade see the depth buffer? Does the presenter hold the refresh rate?
-2. **HUD:** keep Panorama still. FrameWarp lists DirectX 11 games that draw the HUD straight onto the back buffer as a gap, and CS2 may be one of them.
-3. **Viewmodel:** hold the weapon and hands still, by depth or by draw call.
-4. **Edges:** tune what fills the screen edge on fast flicks.
-5. **Measure:** latency and frame pacing with and without the warp, with recordings.
-6. **Release:** binaries, a short video, and the announcement.
-
-## FAQ
-
-**Is this a cheat?**
-No. It works only on frames the game has already rendered: their colour, their depth and the camera the game hands the GPU. It shows nothing the game doesn't already draw, doesn't aim or move for you, and changes nothing sent to the server. VAC can still flag it, which is why it is for offline testing only.
-
-**Will I get VAC banned?**
-With `-insecure`, VAC is off for that session and you can't join secured servers. That lowers the risk; it does not remove it, and nobody can promise it. Hence the rules: a disposable account, `-insecure -dev`, offline only, and a full uninstall afterwards. See [DISCLAIMER.md](DISCLAIMER.md).
-
-**Can I use it in matchmaking, Premier or FACEIT?**
-No. Never.
-
-**Does it raise my fps?**
-No. The game renders the same number of frames. What can change is how smoothly the view turns between them and how soon a mouse movement shows on screen. Nothing has been measured yet.
-
-**Why compare against WarpStrike off instead of the clean game?**
-Because ReShade, which WarpStrike needs, can cost a little on its own just by being loaded. WarpStrike on against off, with ReShade in both, shows what WarpStrike does. The clean game is only a reference for ReShade's own cost.
-
-**Why not use NVIDIA Reflex 2 or Reflex2Warp?**
-Both depend on DirectX 12 and DLSS: NVIDIA's runtime (`nvngx_latewarp.dll`) is loaded through DLSS. CS2 renders with DirectX 11 and has no DLSS. See [docs/REFERENCES.md](docs/REFERENCES.md).
-
-**Does it work on AMD or Intel GPUs?**
-FrameWarp's own warp engine doesn't need NVIDIA hardware. Nobody has tried it with CS2 on any GPU yet.
-
-**What about Vulkan (`-vulkan`)?**
-FrameWarp supports Vulkan, but WarpStrike targets CS2's default DirectX 11 renderer first.
-
-## Contributing
-
-Test reports are the most useful thing right now: open an issue with the **Test report** template. Pull requests go to the `dev` branch. See [CONTRIBUTING.md](CONTRIBUTING.md).
+See the [PresentMon protocol](docs/PERFORMANCE.md), [architecture](docs/ARCHITECTURE.md) and [references](docs/REFERENCES.md). Target `dev` for pull requests and follow the [contribution guide](CONTRIBUTING.md). Redact personal details from reports and use the [private reporting channel](SECURITY.md) for security issues.
 
 ## Credits and licence
 

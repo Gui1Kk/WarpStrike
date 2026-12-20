@@ -26,3 +26,7 @@ Obrigado pela ajuda. Leia antes o [DISCLAIMER.md](DISCLAIMER.md): todo teste rod
 - DLLs de runtime da NVIDIA (`nvngx_*.dll`) ou outros arquivos que não podemos redistribuir.
 
 Ao contribuir, você concorda que o seu trabalho fica sob a GPL-3.0, como o resto do projeto.
+
+Depois dos testes, remova o ReShade separadamente pelo instalador dele. Oculte caminhos privados, contas e opções de inicialização antes de compartilhar logs. Show original serve apenas para comparação visual. Desligue o XPAR para medir a referência.
+
+As etiquetas identificam tipo, área, prioridade e estado. Os marcos vão de M0 a M5.

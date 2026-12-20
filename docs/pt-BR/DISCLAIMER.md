@@ -6,13 +6,13 @@
 
 O WarpStrike carrega o ReShade e um add-on de terceiros na renderização do Counter-Strike 2. O anticheat da Valve (VAC) pode tratar isso como trapaça, seja qual for a intenção. Em outubro de 2023 a Valve baniu jogadores de CS2 pelo Anti-Lag+ da AMD, um recurso do driver que mexia no jogo. Esses banimentos foram revertidos depois, mas os próximos podem não ser.
 
-1. **Opções de inicialização obrigatórias: `-insecure -dev`.** Só abra o CS2 com o WarpStrike instalado quando as opções de inicialização tiverem as duas. O `-insecure` desliga o VAC naquela sessão e impede a entrada em servidores protegidos pelo VAC. O `-dev` liga o modo de desenvolvedor. Todo teste do WarpStrike usa as duas juntas.
+1. O protocolo offline exige `-insecure -dev`. Essas opções não garantem a segurança da conta.
    ```
    -insecure -dev
    ```
 2. **Use uma conta de teste descartável.** Uma conta Steam feita para testes, sem nada de valor: sem skins nem inventário, sem Prime, sem histórico de Premier ou FACEIT, sem lista de amigos que faça falta. Conte com a possibilidade de perdê-la.
 3. **Só offline.** Servidor local com bots ou o modo Prática. Nunca partida ranqueada, Premier, servidor de comunidade ou FACEIT.
-4. **Desinstale depois dos testes.** Ao terminar uma sessão de testes, desinstale o WarpStrike por completo e tire o `-insecure -dev` das opções de inicialização. Faça isso antes de usar essa conta para qualquer outra coisa e antes de jogar normalmente com ela:
+4. Depois dos testes, restaure os arquivos estacionados, siga o [procedimento de remoção](INSTALL.md#desinstalar-depois-dos-testes) e remova o ReShade separadamente antes de alterar as opções de inicialização.
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1
    ```

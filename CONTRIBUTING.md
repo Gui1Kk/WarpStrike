@@ -28,3 +28,5 @@ Thanks for helping. Read [DISCLAIMER.md](DISCLAIMER.md) first: every test runs o
 - NVIDIA runtime DLLs (`nvngx_*.dll`) or other files we may not redistribute.
 
 By contributing you agree that your work is licensed under the GPL-3.0, like the rest of the project.
+
+Remove ReShade separately with its installer after testing. Redact private paths, account IDs and launch options before sharing logs. Show original is a visual comparison only. Disable XPAR for the off baseline.

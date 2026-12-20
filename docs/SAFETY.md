@@ -6,13 +6,13 @@ WarpStrike injects code into CS2's rendering path. Valve's anti-cheat (VAC) trea
 
 Rules for every test:
 
-1. **Always launch with `-insecure -dev`.** `-insecure` disables VAC for that session, so you cannot join VAC-secured servers; that is the part that matters for safety. `-dev` turns on developer mode. Both go in every test.
+1. Both `-insecure -dev` are required by the offline protocol. They do not guarantee account safety.
 2. **Use a disposable test account.** Not your main account, and nothing of value on it: no inventory, no Prime, no Premier or FACEIT history. Assume you can lose it.
 3. **Play only offline:** a local server (`map de_dust2` from the console) with bots, or Practice mode. No matchmaking, no community servers, no FACEIT, no Premier.
-4. **Uninstall when the tests are over.** `scripts\uninstall-all.ps1` deletes FrameWarp, ReShade's files and WarpStrike's test config from CS2, after listing them and asking. Then remove `-insecure -dev` from the launch options and verify the game files in Steam. Do this before the account is used for anything else. Even then, the account's safety is not guaranteed.
-5. **Pauses between test sessions.** `scripts\toggle-reshade.ps1 -Off` parks ReShade's `dxgi.dll` and the FrameWarp files in a folder outside `game\bin\win64`, and `-On` puts them back. `-Status` shows what is active. Parking is not uninstalling: use `uninstall-all.ps1` before playing on the account.
+4. Follow the [removal steps](INSTALL.md#uninstall-after-testing) before changing launch options.
+5. Parking stores the installation in local-state inside WarpStrike. Restore it from that same checkout.
 6. **Never commit or ship NVIDIA runtime DLLs** (`nvngx_*.dll`). They are not redistributable.
 
-Verifying the game files in Steam does not remove `dxgi.dll` (it is not a game file), so run `uninstall-all.ps1` first and verify afterwards.
+File verification alone does not remove third-party files.
 
 Nothing in this repository bypasses, disables or hides from any anti-cheat, and it never will. Pull requests that try are rejected.

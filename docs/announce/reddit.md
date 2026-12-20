@@ -13,7 +13,7 @@ Candidate subreddits, rules to be checked first: r/GlobalOffensive, r/cs2, r/csg
 
 **Body:**
 
-> **Read this first.** WarpStrike loads ReShade and a third-party add-on into CS2. Only start CS2 with it installed with the launch options `-insecure -dev`, only on a disposable test account with nothing of value on it, and only offline with bots. Uninstall it after testing (`scripts\uninstall-all.ps1`) and remove `-insecure -dev` before you use that account to play. Even after uninstalling, we don't guarantee the account's safety. It is provided as is, with no warranty, and we are not responsible for any loss, bans included. You have been warned. Full notice: [[LINK TO DISCLAIMER.md]]
+> **Read this first.** WarpStrike loads ReShade and a third-party add-on into CS2. Only start CS2 with it installed with the launch options `-insecure -dev`, only on a disposable test account with nothing of value on it, and only offline with bots. Uninstall it after testing (`scripts\uninstall-all.ps1`), remove ReShade with its installer, then remove `-insecure -dev` before you use that account to play. Even after uninstalling, we don't guarantee the account's safety. It is provided as is, with no warranty, and we are not responsible for any loss, bans included. You have been warned. Full notice: [[LINK TO DISCLAIMER.md]]
 
 NVIDIA's Reflex 2 Frame Warp moves the last rendered frame to where your mouse points right before it reaches the screen. The mods that brought it to other games need DirectX 12 and DLSS. CS2 has neither.
 
@@ -43,7 +43,7 @@ All credit for the reprojection engine goes to xPoiler.
 
 **Texto:**
 
-> **Leia isto primeiro.** O WarpStrike carrega o ReShade e um add-on de terceiros no CS2. Só abra o CS2 com ele instalado usando as opções de inicialização `-insecure -dev`, só numa conta de teste descartável, sem nada de valor, e só offline com bots. Desinstale depois dos testes (`scripts\uninstall-all.ps1`) e tire o `-insecure -dev` antes de usar essa conta para jogar. Mesmo depois de desinstalar, não garantimos a segurança posterior da conta. Ele é fornecido como está, sem garantia, e não nos responsabilizamos por nenhuma perda, banimentos incluídos. O aviso está dado. Aviso completo: [[LINK PARA O DISCLAIMER.md]]
+> **Leia isto primeiro.** O WarpStrike carrega o ReShade e um add-on de terceiros no CS2. Só abra o CS2 com ele instalado usando as opções de inicialização `-insecure -dev`, só numa conta de teste descartável, sem nada de valor, e só offline com bots. Desinstale depois dos testes (`scripts\uninstall-all.ps1`), remova o ReShade pelo instalador dele e só então tire o `-insecure -dev` antes de usar essa conta para jogar. Mesmo depois de desinstalar, não garantimos a segurança posterior da conta. Ele é fornecido como está, sem garantia, e não nos responsabilizamos por nenhuma perda, banimentos incluídos. O aviso está dado. Aviso completo: [[LINK PARA O DISCLAIMER.md]]
 
 O Frame Warp do NVIDIA Reflex 2 desloca o último quadro renderizado para onde o mouse aponta logo antes de ele chegar na tela. Os mods que levaram isso para outros jogos precisam de DirectX 12 e DLSS, e o CS2 não tem nenhum dos dois.
 

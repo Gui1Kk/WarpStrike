@@ -37,6 +37,6 @@ body:
     id: result
     attributes:
       label: What happened
-      description: What you saw, and what you expected. Attach ReShade.log and screenshots or a short clip.
+      description: What you saw, and what you expected. Remove private paths and account details before attaching ReShade.log and screenshots or a short clip.
     validations:
       required: true

@@ -6,13 +6,13 @@ O WarpStrike injeta código no caminho de renderização do CS2. O anticheat da 
 
 Regras para todo teste:
 
-1. **Sempre abra com `-insecure -dev`.** O `-insecure` desliga o VAC naquela sessão, e você não consegue entrar em servidores com VAC; é ele que importa para a segurança. O `-dev` liga o modo de desenvolvedor. Os dois vão em todo teste.
+1. O protocolo offline exige `-insecure -dev`. Essas opções não garantem a segurança da conta.
 2. **Use uma conta de teste descartável.** Não a principal, e sem nada de valor: sem inventário, sem Prime, sem histórico de Premier ou FACEIT. Conte com a possibilidade de perdê-la.
 3. **Jogue só offline:** servidor local (`map de_dust2` no console) com bots, ou o modo Prática. Nada de partida ranqueada, servidor de comunidade, FACEIT ou Premier.
-4. **Desinstale quando terminar os testes.** O `scripts\uninstall-all.ps1` apaga do CS2 o FrameWarp, os arquivos do ReShade e o config de teste do WarpStrike, depois de listar tudo e perguntar. Depois tire o `-insecure -dev` das opções de inicialização e verifique os arquivos do jogo na Steam. Faça isso antes de usar a conta para qualquer outra coisa. Mesmo assim, a segurança da conta não é garantida.
-5. **Pausas entre sessões de teste.** O `scripts\toggle-reshade.ps1 -Off` estaciona o `dxgi.dll` do ReShade e os arquivos do FrameWarp numa pasta fora de `game\bin\win64`, e o `-On` devolve. O `-Status` mostra o que está ativo. Estacionar não é desinstalar: use o `uninstall-all.ps1` antes de jogar com a conta.
+4. Siga o [procedimento de remoção](INSTALL.md#desinstalar-depois-dos-testes) antes de mudar as opções de inicialização.
+5. O modo de pausa guarda a instalação em local-state no WarpStrike. A restauração exige esse mesmo checkout.
 6. **Nunca suba nem distribua DLLs da NVIDIA** (`nvngx_*.dll`). Elas não podem ser redistribuídas.
 
-Verificar a integridade dos arquivos na Steam não remove o `dxgi.dll` (ele não é arquivo do jogo). Por isso rode o `uninstall-all.ps1` primeiro e verifique depois.
+Verificar a integridade por si só não remove arquivos de terceiros.
 
 Nada neste repositório burla, desliga ou se esconde de anticheat, e nunca vai fazer isso. Pull requests que tentarem serão recusados.

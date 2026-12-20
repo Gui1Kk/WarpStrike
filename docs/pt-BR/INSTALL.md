@@ -10,11 +10,11 @@
 > - Mesmo assim, **não garantimos a segurança posterior da conta**. Não nos responsabilizamos por nenhuma perda. O aviso está dado.
 
 > [!WARNING]
-> **O ReShade tem um custo próprio.** O ReShade intercepta toda chamada de DirectX 11 que o CS2 faz, então só tê-lo instalado já pode custar um pouco de desempenho e latência, mesmo com o WarpStrike desligado. Em todo teste desta versão baseada no ReShade (tudo antes do trabalho planejado com o Reflex 2), compare **WarpStrike ligado contra WarpStrike desligado, com o ReShade instalado nos dois casos**. Uma comparação com o jogo limpo mede o ReShade, não o WarpStrike, e só vale como referência. Veja o [plano de desempenho](../PERFORMANCE.md) (em inglês).
+> **O ReShade tem um custo próprio.** O ReShade intercepta toda chamada de DirectX 11 que o CS2 faz, então só tê-lo instalado já pode custar um pouco de desempenho e latência, mesmo com o WarpStrike desligado. Em todo teste desta versão baseada no ReShade (tudo antes do trabalho planejado com o Reflex 2), compare **WarpStrike ligado contra WarpStrike desligado, com o ReShade instalado nos dois casos**. Para isolar o custo do ReShade, compare apenas o ReShade com o jogo limpo. Veja o [plano de desempenho](../PERFORMANCE.md) (em inglês).
 
 Tudo aqui é para a conta de teste, em servidor local com bots. As regras práticas estão no [SAFETY.md](SAFETY.md).
 
-São dois caminhos. O **A** é o mais rápido para o primeiro teste, porque usa o FrameWarp já compilado e, por enquanto, o WarpStrike ainda não tem patches. O **B** compila pelo repositório e passa a ser o caminho quando entrarem os patches do CS2.
+O caminho A usa a versão original. O B aplica os patches do repositório. Revise arquivos existentes antes da instalação.
 
 ## 0. Preparar o Windows e o CS2
 
@@ -45,21 +45,21 @@ São dois caminhos. O **A** é o mais rápido para o primeiro teste, porque usa 
 1. Baixe o `FrameWarp-2.5.0.zip` em https://github.com/xPoiler/Reshade-Asynchronous-Reprojection/releases e extraia numa pasta, por exemplo `C:\WarpStrike\FrameWarp-2.5.0`.
 2. Clone o WarpStrike (o repositório é privado, então use a sua conta do GitHub no Git):
    ```powershell
-   git clone --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
+   git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
    cd C:\WarpStrike\repo
    ```
 3. Com o CS2 fechado:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1 -FrameWarpDir "C:\WarpStrike\FrameWarp-2.5.0"
    ```
-   O script mostra o aviso de risco e pede que você digite `YES` para continuar. Depois acha o CS2 pela Steam, confere se o ReShade é o certo, avisa se faltar `-insecure -dev` e chama o instalador do próprio FrameWarp. Também copia o `warpstrike_test.cfg` para `game\csgo\cfg`.
+   Confirme com YES. O script confere os metadados da DLL e avisa sobre opções ausentes. Confira o suporte completo a add-ons separadamente. Ele copia o add-on, o presenter, o shader e o CFG opcional sem substituir arquivos.
 
 ## 2B. Compilar pelo repositório
 
 Precisa de Git, CMake 3.24+ e Visual Studio 2022 com **Desenvolvimento para desktop com C++**.
 
 ```powershell
-git clone --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
+git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
 cd C:\WarpStrike\repo
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1
@@ -75,25 +75,24 @@ O `build.ps1` baixa o SDK do DLSS da NVIDIA uma vez (o build do FrameWarp exige 
 
 ## Pausa entre sessões de teste
 
-Se for testar de novo em seguida, dá para só estacionar os arquivos fora da pasta do jogo:
+Feche o CS2. Na raiz do WarpStrike, use um comando por vez, conforme a operação desejada.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Off
-powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Status
-```
+~~~powershell
+.\scripts\toggle-reshade.ps1 -Off
+.\scripts\toggle-reshade.ps1 -Status
+.\scripts\toggle-reshade.ps1 -On
+~~~
 
-`-On` devolve tudo. Isso **não** é desinstalar: não jogue com a conta nesse estado.
+O `-Off` move a instalação registrada para `local-state\<id>` neste checkout. Inclui o registro, o CFG instalado, o carregador, o add-on, as pastas FrameWarp e reshade-shaders, as configurações e presets padrão, os logs e os caches locais reconhecidos. O `-On` verifica os hashes e restaura os arquivos nas posições originais sem recompilar. Ele também aceita os três arquivos estacionados pela versão anterior. Não apague a pasta local-state nem mude de checkout enquanto a instalação estiver guardada. Se houver colisão ou arquivo alterado, revise a mensagem antes de prosseguir.
 
 ## Desinstalar depois dos testes
 
-Faça isto ao terminar os testes, e sempre antes de usar a conta para jogar.
+- **Remoção padrão.** Se usou `-Off`, restaure com `-On`. Rode `.\scripts\uninstall-all.ps1` para remover somente as cópias verificadas do WarpStrike. Para o teste S1, use `-KeepReShade`. Ao encerrar, remova o ReShade separadamente pelo instalador dele.
+- **Remoção da instalação inteira.** Funciona ativa ou guardada. Confira primeiro a lista, inclusive presets pessoais, efeitos, capturas e arquivos dentro das pastas listadas. Salve o que quiser manter em outro local. Apenas o segundo comando aceita a confirmação `PURGE` e apaga os itens. Não há restauração pelo `-On` depois disso.
 
-1. Com o CS2 fechado:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1
-   ```
-   O script roda o desinstalador do FrameWarp, lista o que vai apagar (FrameWarp, `dxgi.dll` do ReShade, `ReShade.ini`, `ReShade.log`, `reshade-shaders`, o `warpstrike_test.cfg` e a pasta `warpstrike_disabled`) e só apaga depois que você digitar `YES`. Ele não mexe em nenhum outro arquivo do jogo.
-2. Na Steam, tire o `-insecure -dev` das opções de inicialização (CS2 > Propriedades > Geral).
-3. Na Steam, verifique os arquivos do jogo (CS2 > Propriedades > Arquivos instalados > Verificar integridade dos arquivos do jogo).
+~~~powershell
+.\scripts\uninstall-all.ps1 -Purge -Preview
+.\scripts\uninstall-all.ps1 -Purge
+~~~
 
-Mesmo depois disso, a segurança da conta não é garantida. Veja o [aviso de risco](DISCLAIMER.md).
+O escopo é a instalação deste jogo. Caches compartilhados do sistema e do driver, pastas externas personalizadas e o build do projeto ficam fora da limpeza. Instalações sem registro precisam de revisão manual. Confira os arquivos restantes antes de retirar as opções de inicialização e verificar a integridade do jogo. Nenhuma opção garante segurança da conta.

@@ -37,14 +37,14 @@ function Find-CS2BinDir([string]$CS2Dir, [string]$SteamPath) {
         }
     }
     foreach ($c in $candidates) {
-        if (Test-Path -PathType Leaf (Join-Path $c "cs2.exe")) { return (Resolve-Path $c).Path }
+        if (Test-Path -PathType Leaf -LiteralPath (Join-Path $c "cs2.exe")) { return (Resolve-Path -LiteralPath $c).Path.TrimEnd([char]92) }
     }
     return $null
 }
 
 function Test-IsReShade([string]$path) {
-    if (-not (Test-Path -PathType Leaf $path)) { return $false }
-    $info = (Get-Item $path).VersionInfo
+    if (-not (Test-Path -PathType Leaf -LiteralPath $path)) { return $false }
+    $info = (Get-Item -LiteralPath $path).VersionInfo
     return ($info.ProductName -match "ReShade") -or ($info.FileDescription -match "ReShade")
 }
 

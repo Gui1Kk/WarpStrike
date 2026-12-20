@@ -10,11 +10,11 @@ English | [Português (Brasil)](pt-BR/INSTALL.md)
 > - Even then, **we do not guarantee the account's safety afterwards**. We are not responsible for any loss. You have been warned.
 
 > [!WARNING]
-> **ReShade has a cost of its own.** ReShade intercepts every DirectX 11 call CS2 makes, so just having it installed can cost a little performance and latency, even with WarpStrike switched off. For every test of this ReShade-based version (everything before the planned Reflex 2 work), compare **WarpStrike on against WarpStrike off, with ReShade installed in both**. A comparison against the clean game measures ReShade, not WarpStrike, and only counts as a reference. See [docs/PERFORMANCE.md](PERFORMANCE.md).
+> **ReShade has a cost of its own.** ReShade intercepts every DirectX 11 call CS2 makes, so just having it installed can cost a little performance and latency, even with WarpStrike switched off. For every test of this ReShade-based version (everything before the planned Reflex 2 work), compare **WarpStrike on against WarpStrike off, with ReShade installed in both**. Only ReShade alone versus a clean baseline isolates its overhead. See [docs/PERFORMANCE.md](PERFORMANCE.md).
 
 Everything here is for the test account, on a local server with bots. The practical rules are in [SAFETY.md](SAFETY.md).
 
-There are two ways in. **A** is the fastest for a first test: it uses the prebuilt FrameWarp release, and WarpStrike has no CS2 patches yet. **B** builds from this repository and becomes the way in once the CS2 patches exist.
+Path A uses the stock release. Path B applies repository patches. Check for existing files before installation.
 
 ## 0. Prepare Windows and CS2
 
@@ -45,21 +45,21 @@ There are two ways in. **A** is the fastest for a first test: it uses the prebui
 1. Download `FrameWarp-2.5.0.zip` from https://github.com/xPoiler/Reshade-Asynchronous-Reprojection/releases and extract it, for example to `C:\WarpStrike\FrameWarp-2.5.0`.
 2. Clone WarpStrike:
    ```powershell
-   git clone --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
+   git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
    cd C:\WarpStrike\repo
    ```
 3. With CS2 closed:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1 -FrameWarpDir "C:\WarpStrike\FrameWarp-2.5.0"
    ```
-   The script shows the risk notice and asks you to type `YES`. Then it finds CS2 through Steam, checks that ReShade is the right build, warns if `-insecure -dev` is missing and runs FrameWarp's own installer. It also copies `warpstrike_test.cfg` into `game\csgo\cfg`.
+   Confirm with YES. The script checks DLL metadata and warns about missing options. Verify full add-on support separately. It copies the add-on, presenter, shader and optional CFG without replacing existing files.
 
 ## 2B. Build from this repository
 
 Needs Git, CMake 3.24+ and Visual Studio 2022 with **Desktop development with C++**.
 
 ```powershell
-git clone --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
+git clone --branch dev --recursive https://github.com/Gui1Kk/WarpStrike C:\WarpStrike\repo
 cd C:\WarpStrike\repo
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1
@@ -75,25 +75,24 @@ powershell -ExecutionPolicy Bypass -File scripts\install-cs2.ps1
 
 ## Pause between test sessions
 
-If you'll test again soon, you can park the files outside the game folder:
+Close CS2. From the WarpStrike checkout, choose the command for the operation you need.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Off
-powershell -ExecutionPolicy Bypass -File scripts\toggle-reshade.ps1 -Status
-```
+~~~powershell
+.\scripts\toggle-reshade.ps1 -Off
+.\scripts\toggle-reshade.ps1 -Status
+.\scripts\toggle-reshade.ps1 -On
+~~~
 
-`-On` puts them back. This is **not** uninstalling: don't play on the account in this state.
+`-Off` moves the registered installation to `local-state\<id>` in this checkout. This includes the receipt, installed CFG, loader, add-on, FrameWarp and reshade-shaders directories, default settings and presets, logs and recognized local caches. `-On` checks hashes and restores the original paths without a rebuild. It also supports the three files parked by the previous version. Keep local-state and use this same checkout while parked. Review any changed files or collisions before proceeding.
 
 ## Uninstall after testing
 
-Do this when you finish testing, and always before using the account to play.
+- **Standard removal.** Restore parked files with `-On` first. Run `.\scripts\uninstall-all.ps1` for verified WarpStrike copies only. Use `-KeepReShade` for S1. Remove ReShade separately using its installer when finished.
+- **Entire installation.** Works active or parked. Review the list including personal presets, effects, captures and everything in the listed folders. Back up anything you want to keep elsewhere. Only the second command accepts the `PURGE` confirmation and deletes the items. You cannot restore them with `-On` afterwards.
 
-1. With CS2 closed:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\uninstall-all.ps1
-   ```
-   The script runs FrameWarp's uninstaller, lists what it will delete (FrameWarp, ReShade's `dxgi.dll`, `ReShade.ini`, `ReShade.log`, `reshade-shaders`, `warpstrike_test.cfg` and the `warpstrike_disabled` folder) and deletes only after you type `YES`. It touches no other game file.
-2. In Steam, remove `-insecure -dev` from the launch options (CS2 > Properties > General).
-3. In Steam, verify the game files (CS2 > Properties > Installed Files > Verify integrity of game files).
+~~~powershell
+.\scripts\uninstall-all.ps1 -Purge -Preview
+.\scripts\uninstall-all.ps1 -Purge
+~~~
 
-Even after this, the account's safety is not guaranteed. See the [risk notice](../DISCLAIMER.md).
+Shared OS and driver caches, custom external directories and project builds are outside this scope. Review unregistered installations manually. Inspect remaining files before removing launch options and verifying game files. No option guarantees account safety.
